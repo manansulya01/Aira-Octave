@@ -175,6 +175,29 @@ if [ "$SAFE_MODE" -eq 0 ] && [ "${PERSIST_MOUNTED:-0}" -eq 1 ]; then
   if [ -d /persist/usr/share/X11 ] && [ ! -e /usr/share/X11 ]; then
     ln -s /persist/usr/share/X11 /usr/share/X11
   fi
+  # Firewall userspace (iptables) lives on the persistent rootfs. Expose it
+  # at the standard paths so aira-firewall and services can invoke it.
+  for _t in iptables iptables-legacy ip6tables ip6tables-legacy; do
+    if [ -x "/persist/usr/sbin/$_t" ] && [ ! -e "/usr/sbin/$_t" ]; then
+      ln -s "/persist/usr/sbin/$_t" "/usr/sbin/$_t" 2>/dev/null || true
+    fi
+    if [ -x "/persist/usr/sbin/$_t" ] && [ ! -e "/sbin/$_t" ]; then
+      ln -s "/persist/usr/sbin/$_t" "/sbin/$_t" 2>/dev/null || true
+    fi
+  done
+  # openssl (signed-update verification) lives on the persistent rootfs.
+  if [ -x /persist/usr/bin/openssl ] && [ ! -e /usr/bin/openssl ]; then
+    ln -s /persist/usr/bin/openssl /usr/bin/openssl 2>/dev/null || true
+  fi
+  # Expose the multiarch xtables extension directory under the standard path and
+  # tell the legacy iptables binary where to find its match/target extensions.
+  if [ -d /persist/usr/lib/x86_64-linux-gnu/xtables ] && [ ! -e /usr/lib/xtables ]; then
+    ln -s /persist/usr/lib/x86_64-linux-gnu/xtables /usr/lib/xtables 2>/dev/null || true
+  fi
+  if [ -d /persist/usr/lib/x86_64-linux-gnu/xtables ] && [ ! -e /lib/xtables ]; then
+    ln -s /persist/usr/lib/x86_64-linux-gnu/xtables /lib/xtables 2>/dev/null || true
+  fi
+  [ -d /usr/lib/xtables ] && export XTABLES_LIBDIR=/usr/lib/xtables
 fi
 
 # Account-database durability: the runtime /etc lives in the initramfs (RAM),
@@ -416,6 +439,27 @@ if grep -q "aira_autotest=1" /proc/cmdline 2>/dev/null; then
     exec /sbin/guest-autotest.sh
   else
     echo "[init] guest-autotest.sh missing"
+  fi
+fi
+
+# Firewall verification (default-deny inbound policy + enforcement test).
+if grep -q "aira_firewalltest=1" /proc/cmdline 2>/dev/null; then
+  echo "[init] aira_firewalltest=1 detected, running firewall verification"
+  if [ -x /sbin/guest-firewalltest.sh ]; then
+    exec /sbin/guest-firewalltest.sh
+  else
+    echo "[init] guest-firewalltest.sh missing"
+    exec /bin/sh
+  fi
+fi
+# Signed-update verification test.
+if grep -q "aira_updatetest=1" /proc/cmdline 2>/dev/null; then
+  echo "[init] aira_updatetest=1 detected, running update verification"
+  if [ -x /sbin/guest-updatetest.sh ]; then
+    exec /sbin/guest-updatetest.sh
+  else
+    echo "[init] guest-updatetest.sh missing"
+    exec /bin/sh
   fi
 fi
 

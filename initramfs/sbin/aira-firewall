@@ -1,0 +1,131 @@
+#!/bin/sh
+# AiraOS firewall — default-deny inbound policy built on netfilter/iptables.
+#
+# Policy (IPv4 + IPv6):
+#   INPUT:   DROP by default; allow loopback, established/related, limited
+#            ICMP echo-request (ping), and explicitly permitted inbound ports.
+#   FORWARD: DROP.
+#   OUTPUT:  ACCEPT (outbound initiated by the system is allowed; replies are
+#            handled by the conntrack state on INPUT).
+# Dropped inbound packets are logged at a rate limit for diagnosis.
+# Rules are persisted to /persist/etc/aira/firewall.rules when storage is
+# mounted so the same policy is re-applied on every boot.
+
+resolve_ipt() {
+    for c in /sbin/iptables /usr/sbin/iptables /persist/sbin/iptables /persist/usr/sbin/iptables; do
+        [ -x "$c" ] && { echo "$c"; return 0; }
+    done
+    return 1
+}
+resolve_ip6() {
+    for c in /sbin/ip6tables /usr/sbin/ip6tables /persist/sbin/ip6tables /persist/usr/sbin/ip6tables; do
+        [ -x "$c" ] && { echo "$c"; return 0; }
+    done
+    return 1
+}
+resolve_save() { # <ipt-binary> -> matching save binary
+    _base="$(basename "$1")"
+    # iptables-legacy saves as iptables-legacy-save (not iptables-save).
+    for _suffix in "-legacy-save" "-save" "-nft-save"; do
+        _save="${_base%%-*}${_suffix}"  # crude; prefer explicit names below
+        :
+    done
+    for _name in "iptables-legacy-save" "iptables-save" "ip6tables-legacy-save" "ip6tables-save"; do
+        for c in "/sbin/$_name" "/usr/sbin/$_name" "/persist/sbin/$_name" "/persist/usr/sbin/$_name"; do
+            [ -x "$c" ] && { echo "$c"; return 0; }
+        done
+    done
+    return 1
+}
+
+IPT="$(resolve_ipt)" || IPT=""
+IP6="$(resolve_ip6)" || IP6=""
+SAVE="$( [ -n "$IPT" ] && resolve_save "$IPT" )" || SAVE=""
+
+# Make sure the legacy binary finds its match/target extensions (multiarch).
+: "${XTABLES_LIBDIR:=/usr/lib/xtables}"
+export XTABLES_LIBDIR
+
+apply_ipv4() {
+    [ -n "$IPT" ] || { echo "iptables unavailable" >&2; return 1; }
+    "$IPT" -F
+    "$IPT" -X
+    "$IPT" -t mangle -F 2>/dev/null
+    "$IPT" -t raw -F 2>/dev/null
+    "$IPT" -P INPUT DROP
+    "$IPT" -P FORWARD DROP
+    "$IPT" -P OUTPUT ACCEPT
+    # Loopback is always trusted.
+    "$IPT" -A INPUT -i lo -j ACCEPT
+    # Established/related traffic (replies to outbound connections).
+    "$IPT" -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    # Limited ICMP for diagnostics.
+    "$IPT" -A INPUT -p icmp --icmp-type echo-request -m limit --limit 5/second -j ACCEPT
+    # Rate-limited logging of dropped inbound packets, then implicit drop.
+    "$IPT" -A INPUT -m limit --limit 5/minute -j LOG --log-prefix "AIRA-FW-DROP: " --log-level 4
+    return 0
+}
+apply_ipv6() {
+    [ -n "$IP6" ] || return 0
+    "$IP6" -F
+    "$IP6" -X
+    "$IP6" -P INPUT DROP
+    "$IP6" -P FORWARD DROP
+    "$IP6" -P OUTPUT ACCEPT
+    "$IP6" -A INPUT -i lo -j ACCEPT
+    "$IP6" -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    "$IP6" -A INPUT -p ipv6-icmp -m limit --limit 5/second -j ACCEPT
+    "$IP6" -A INPUT -m limit --limit 5/minute -j LOG --log-prefix "AIRA-FW6-DROP: " --log-level 4
+    return 0
+}
+
+persist_rules() {
+    mkdir -p /etc/aira /persist/etc/aira 2>/dev/null || true
+    if [ -n "$SAVE" ]; then
+        "$SAVE" > /etc/aira/firewall.rules 2>/dev/null || true
+        if grep -q " /persist " /proc/mounts 2>/dev/null; then
+            "$SAVE" > /persist/etc/aira/firewall.rules 2>/dev/null || true
+        fi
+    fi
+}
+
+CMD="${1:-status}"
+case "$CMD" in
+    apply|start|enable)
+        apply_ipv4 || { echo "firewall: IPv4 apply failed" >&2; exit 1; }
+        apply_ipv6 || { echo "firewall: IPv6 apply failed" >&2; exit 1; }
+        persist_rules
+        echo "AiraOS firewall applied: default-deny inbound (loopback + established + limited ICMP allowed)."
+        ;;
+    status)
+        echo "=== IPv4 policy ==="
+        if [ -n "$IPT" ]; then "$IPT" -S 2>&1; echo "--- INPUT chain ---"; "$IPT" -L INPUT -n -v 2>&1; else echo "(iptables unavailable)"; fi
+        if [ -n "$IP6" ]; then
+            echo "=== IPv6 policy ==="
+            "$IP6" -S 2>&1
+        fi
+        if [ -f /etc/aira/firewall.rules ]; then
+            echo "=== persisted rules: /etc/aira/firewall.rules ==="
+        fi
+        ;;
+    disable|stop)
+        if [ -n "$IPT" ]; then
+            "$IPT" -F; "$IPT" -X
+            "$IPT" -P INPUT ACCEPT; "$IPT" -P FORWARD ACCEPT; "$IPT" -P OUTPUT ACCEPT
+        fi
+        if [ -n "$IP6" ]; then
+            "$IP6" -F; "$IP6" -X
+            "$IP6" -P INPUT ACCEPT; "$IP6" -P FORWARD ACCEPT; "$IP6" -P OUTPUT ACCEPT
+        fi
+        echo "AiraOS firewall disabled (permissive INPUT)."
+        ;;
+    rules)
+        # Print the persisted rule set if present.
+        if [ -f /etc/aira/firewall.rules ]; then cat /etc/aira/firewall.rules; else echo "(no persisted rules)"; fi
+        ;;
+    *)
+        echo "Usage: aira-firewall {apply|status|disable|rules}" >&2
+        exit 2
+        ;;
+esac
+exit 0

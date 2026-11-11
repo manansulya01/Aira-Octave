@@ -33,8 +33,10 @@ Initramfs (initramfs.cpio)
     │   ├─ hardening (security)
     │   ├─ recovery (diagnostics)
     │   └─ user-session (user dirs)
-    ├─ Auto-start GUI (if aira_gui=1)
-    └─ Launch recovery shell
+    ├─ Login gate: /sbin/aira-loginmgr (getty -> login) on the console tty;
+    │   after an authenticated session, the user shell (/usr/bin/aira-shell)
+    │   starts the GUI when aira_gui=1 (and tears it down on logout)
+    └─ Launch recovery shell (aira_safe=1 or aira_rescue=1)
 ```
 
 ## Service Management (aira-init)
@@ -101,8 +103,12 @@ Applications:
 
 - **Accounts**: /etc/passwd, /etc/shadow, /etc/group
 - **Commands**: aira-user (adduser, deluser, passwd, groups, login)
-- **Authentication**: SHA256 password hashes, shadow file
-- **Session**: aira-getty (console), aira-dm (graphical login)
+- **Authentication**: SHA-512 crypt (`$6$...`) hashes, verified by busybox
+  login(1) via crypt(3); root and aira accounts; locked by default until
+  first-boot setup sets credentials
+- **Session**: getty (console) -> aira-loginmgr (supervisor) -> login; desktop
+  session started by the authenticated user's shell (aira-shell) when
+  aira_gui=1, torn down on logout
 
 ## Security Hardening (1.4)
 
@@ -112,6 +118,8 @@ Kernel sysctls applied at boot:
 - mmap_rnd_bits=28, ASLR=2
 - protected_hardlinks/symlinks/fifos/regular=2
 - Network: syncookies, rp_filter, no redirects/source route
+- Firewall baseline: default-deny inbound (loopback + established/related +
+  limited ICMP allowed), applied/persisted/verified (`test-firewall.sh`)
 
 Cgroups v2 for service isolation (cpu, memory, pids)
 

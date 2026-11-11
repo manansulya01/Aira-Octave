@@ -12,6 +12,11 @@ bash scripts/test-network.sh     # lo + eth0 + dhcp/ping where permitted
 bash scripts/test-safe-mode.sh  # aira_safe=1 skips persistence/services and reaches shell
 bash scripts/test-services.sh    # start/stop/restart/status/deps
 bash scripts/test-gui.sh         # Xvfb headless: desktop + 5 apps start, no crash
+bash scripts/test-login.sh       # real getty+login auth over QEMU pty serial (ttyS1)
+bash scripts/test-desktop-login.sh # first-boot -> login -> desktop X/jwm -> teardown -> root flow
+bash scripts/test-firewall.sh   # aira_firewalltest=1: default-deny policy + enforcement
+bash scripts/test-update.sh     # aira_updatetest=1: signed update verify/apply/reject
+bash scripts/test-iso.sh 1.5.0  # release ISO boot via grub + companion rootfs
 bash scripts/test-all.sh         # all above, single PASS/FAIL + logs
 ```
 All scripts: timestamps, logs under `logs/final-completion/<area>/`,

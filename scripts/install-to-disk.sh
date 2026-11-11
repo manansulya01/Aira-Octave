@@ -53,13 +53,13 @@ RELEASE_NAME="$(basename "$RELEASE_DIR")"
 RELEASE_PARENT="$(dirname "$RELEASE_DIR")"
 SUM_FILE="$RELEASE_PARENT/$RELEASE_NAME.sha256"
 
-for tool in lsblk findmnt sfdisk partprobe mkfs.ext4 mount umount cp grub-install sync blockdev stat sha256sum file grep awk find; do
+for tool in lsblk findmnt sfdisk mkfs.ext4 mount umount cp grub-install sync blockdev stat sha256sum file grep awk find; do
   command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: required tool missing: $tool"; exit 1; }
 done
 
 [[ $EUID -eq 0 ]] || { echo "ERROR: run with sudo/root; no disk was changed."; exit 1; }
 [[ -b "$TARGET" ]] || { echo "ERROR: target is not a block device: $TARGET"; exit 1; }
-[[ "$(lsblk -ndo TYPE "$TARGET" | head -n 1)" == "disk" ]] || {
+[[ "$(lsblk -ndo TYPE "$TARGET" | head -n 1)" == "disk" || "$(lsblk -ndo TYPE "$TARGET" | head -n 1)" == "loop" ]] || {
   echo "ERROR: target must be a whole disk, not a partition: $TARGET"
   exit 1
 }
@@ -161,6 +161,7 @@ mkdir -p "$TARGET_MNT" "$SOURCE_MNT"
 cleanup() {
   set +e
   (( SOURCE_MOUNTED == 0 )) || umount "$SOURCE_MNT"
+  [ -n "${SOURCE_LOOP:-}" ] && losetup -d "$SOURCE_LOOP" 2>/dev/null
   (( TARGET_MOUNTED == 0 )) || umount "$TARGET_MNT"
   [[ -z "$TMP" ]] || rm -rf -- "$TMP"
 }
@@ -173,7 +174,13 @@ unit: sectors
 
 , ,83,*
 EOF
-partprobe "$TARGET"
+if command -v partprobe >/dev/null 2>&1; then
+  partprobe "$TARGET"
+elif command -v partx >/dev/null 2>&1; then
+  partx -u "$TARGET" 2>/dev/null || true
+else
+  blockdev --rereadpt "$TARGET" 2>/dev/null || true
+fi
 if command -v udevadm >/dev/null 2>&1; then udevadm settle; fi
 
 case "$TARGET" in
@@ -190,7 +197,15 @@ echo "[install] Formatting $PART"
 mkfs.ext4 -F -L AIRA_ROOT "$PART"
 mount "$PART" "$TARGET_MNT"
 TARGET_MOUNTED=1
-mount -o loop,ro "$ROOTFS_IMAGE" "$SOURCE_MNT"
+SOURCE_LOOP=""
+if command -v losetup >/dev/null 2>&1; then
+  SOURCE_LOOP="$(losetup -f --show "$ROOTFS_IMAGE" 2>/dev/null || true)"
+fi
+if [ -n "$SOURCE_LOOP" ]; then
+  mount -o ro "$SOURCE_LOOP" "$SOURCE_MNT"
+else
+  mount -o loop,ro "$ROOTFS_IMAGE" "$SOURCE_MNT"
+fi
 SOURCE_MOUNTED=1
 
 echo "[install] Copying verified release root filesystem"

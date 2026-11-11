@@ -17,32 +17,37 @@ on arbitrary physical hardware.
   a member of the audio group.
 - Normal boot does not intentionally start remote login daemons or an inbound
   web server; network configuration uses a DHCP client.
+- Normal boot ends at an authenticated console login gate (getty -> login via
+  the `aira-loginmgr` supervisor); no unauthenticated shell is exposed on the
+  normal path. The desktop (X + window manager) is started by the authenticated
+  user's shell (`aira-shell`) when `aira_gui=1` is set, and torn down on logout.
+- First-boot setup runs once on a fresh account database and installs initial
+  credentials through the standard SHA-512 crypt path; later changes are synced
+  to the persistent copy.
+- The shipped firewall baseline (default-deny inbound; allow loopback,
+  established/related, limited ICMP; rate-limited drops logged) is applied,
+  persisted, and enforced/verified in QEMU (`scripts/test-firewall.sh`).
+- The signed update verifier is fail-closed (RSA-SHA256 manifest signature,
+  payload SHA-256 verification, downgrade refusal, unsigned/tampered rejection)
+  and its machinery is verified in QEMU (`scripts/test-update.sh`).
 - Safe mode skips persistent-disk mounting and normal service/desktop startup,
-  leaving a serial recovery shell.
+  leaving a serial recovery shell (or use the explicit `aira_rescue=1` flag).
 
 ## Release-blocking security gaps
 
-- **No interactive authenticated login is enabled.** The shipped root and
-  aira shadow entries are locked. Normal boot currently provides a root serial
-  recovery shell, not a secure multi-user login flow.
-- **Password authentication is not end-to-end verified.** The account tool
-  writes a project-specific password hash format, but a complete login
-  verifier and boot-to-login test have not been demonstrated. Setting a
-  password is not proof that login is secure or functional.
-- **No firewall policy is shipped.** Network exposure has not been validated
-  against a hostile network.
-- **No signed update chain is available.** Package/update authenticity and
-  rollback protection are not equivalent to a trusted signed OS update system.
 - **No Secure Boot integration or full-disk encryption is provided.**
 - **Physical hardware behavior is not certified.** QEMU does not prove laptop
   firmware, Wi-Fi, GPU, audio, suspend/resume, or storage behavior.
 - The service supervisor still runs core services with elevated privileges;
   least-privilege review remains necessary.
+- The default-deny firewall is a baseline, not a per-application allow policy,
+  and outbound policy is permissive by design; rule review for the target
+  network is still required.
 
 ## Daily-use status
 
 AiraOS-Octave is experimental and is not currently recommended as a primary
 or security-sensitive daily-use operating system. Keep important data backed
-up and test only in a disposable VM until authenticated login, firewall
-defaults, trusted updates, installation/recovery, and target hardware support
-have been verified.
+up and test only in a disposable VM until Secure Boot, full-disk encryption,
+installation/recovery validation, and target hardware support have been
+verified.

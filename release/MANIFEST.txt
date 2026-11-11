@@ -1,20 +1,20 @@
 AiraOS-Octave release manifest
-generated: 2026-11-03T12:13:13Z
-git-commit: 529109d759eb1c34b20556c83ede6ef1ef9be15f
+generated: 2026-11-11T10:24:31Z
+git-commit: a4e5911620973cb5682956f98719aa58f477b510
   (note: initramfs.cpio/aira-rootfs.img hashes below are the LOCAL build
    outputs. Any prebuilt release/*.iso or *.tar.gz is NOT regenerated here and
    may predate this commit — rebuild with scripts/build-release.sh before
    shipping.)
-git-describe: v1.5.0-105-g529109d75
+git-describe: v1.5.0-108-ga4e591162
 kernel-version: 6.6.87.2-microsoft-standard-WSL2
 builder: Linux 6.6.87.2-microsoft-standard-WSL2 x86_64
 
 ARTIFACT                      BYTES  SHA256                                                            PATH
-kernel                     15053824  5b48abc35b34d313fdc3a3fb715f1c2fdcba37d3144260f36fd9bc210362aaea  linux-7.2.2/arch/x86/boot/bzImage
-kernel-config                146901  c4da39065d2ef438da075989fb2d33409fdc3486cb0f3f12d9206467375ea5d6  configs/airaos-octave-x86_64.config
-initramfs                   2634752  285acfe637795bbc1b61c9eada6749e45d35614cb3d44ba5980dd6345dc6e4d8  initramfs.cpio
-rootfs-image              536870912  36798884b1ef504911e96791a72af98a7e79e7077bb85fde38d346eac4158b25  aira-rootfs.img
-source-init                   16308  7d1e3e0cf88ec1f7da8973248eba88e5ee4b4dd2748ffc69a96b11deb3a66b83  initramfs/init
+kernel                     15512576  d39a298da9a88f5ec0df901092c9a17518abdb9ea4cacc06541f3e215f46132b  linux-7.2.2/arch/x86/boot/bzImage
+kernel-config                147194  ab8f75dcd5d3a10ee5eca8e4dfc0f72f283fdc86fd2f2e4221521c24ce28b281  configs/airaos-octave-x86_64.config
+initramfs                   2707456  6d57051eb4ad84364bf90867d6a63f63ffcc4dc2067696c3ab446f95d70250f6  initramfs.cpio
+rootfs-image              536870912  9bf7d3d5cc260c072fdfab72cd42fa867c8b0f0a186f7e51fd0ff01074abb962  aira-rootfs.img
+source-init                   19268  b56dd12dafba10038654137fd68588dfb8ccfb3b0ad35d8631fcfc0e06d96e09  initramfs/init
 canonical-ipc-lib              6439  3604eb856a09c446887f24f1e421df946bba306e25b6d01f79b12b957fced666  usr/lib/aira-ipc.sh
 
 component: files handler
@@ -49,7 +49,7 @@ shadow                           79  42db13d5721a6e5ae0744651d5cb23c8bb2c490e42b
 
 component: test suites
 test-shell                    12964  c15f335099bf9f8f81083a6f3adf9c8314ed4fea0972099003685fa994e32e8b  scripts/test-shell.sh
-test-features                  4431  4a805578fc1af24523d72a258e5658f59892ce42c3dd8e8050980be2f564cfd2  scripts/test-features.sh
+test-features                  4389  6cafce35e5e036d212241a9c515dd766f1c0cb91726727f7dc4a5594344e5092  scripts/test-features.sh
 test-userspace                 1712  2a4b61655e0340a4c571da95bd04d7e6341fed9e9d65decf718db86c7c22e5b2  scripts/test-userspace.sh
 test-files                     6748  5410640a13aece9759e93cba529155a5c8808b6edf84574d6c38b449703170bf  scripts/test-files.sh
 test-settings                  7182  ba464a1c8941a6d05bc463dc106303b48f7edbccc6ca1960792236589f4f5e72  scripts/test-settings.sh

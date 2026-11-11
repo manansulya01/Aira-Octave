@@ -1,13 +1,17 @@
 # AiraOS-Octave User Guide
 
-## First boot and shell access
-The default release ISO entry requests automatic desktop startup when the
-companion persistent root filesystem is attached. The serial console remains
-available as a recovery shell and currently opens as root; it is not an
-authenticated login prompt. The shipped root and aira accounts have locked
-passwords, so do not assume multi-user login is configured.
+## First boot and login access
+The default release ISO entry boots the normal console login gate
+(`console=ttyS0 rdinit=/init loglevel=7 aira_gui=1`). When the companion
+persistent root filesystem is attached, `/persist` mounts and the login gate
+starts. On a fresh installation, the one-time first-boot setup sets initial
+credentials before the login prompt becomes usable.
 
-For diagnostics from the serial recovery shell, try: `aira info`,
+After first-boot setup, use the console login prompt: log in as `aira` for the
+desktop session (started automatically from the authenticated user's shell when
+`aira_gui=1` is set) or as `root` for administrative access.
+
+For diagnostics from the login prompt or recovery shell, try: `aira info`,
 `aira system`, `aira diagnose`, `aira network`, `airapkg list`. For
 machine-readable system details, run `/usr/bin/aira-info --json`.
 ## Files/persistence
@@ -20,10 +24,13 @@ machine-readable system details, run `/usr/bin/aira-info --json`.
 `airapkg build <dir> out.apkg`, `airapkg install out.apkg`, `airapkg verify <name>`, `airapkg remove <name>`.
 
 ## Desktop
-1. Boot with `-drive aira-rootfs.img` and 1G RAM.
-2. Run `/persist/usr/bin/aira-session --headless` (or `aira-session` with display).
+1. Boot with `-drive aira-rootfs.img` and 1G RAM, then log in through the
+   console login gate (first-boot setup creates the initial credentials).
+2. The desktop (X server + window manager) starts automatically from the
+   authenticated user's shell when `aira_gui=1` is set, and tears down on
+   logout.
 3. Menu (right-click / Aira button): Terminal (xterm shell), File Manager (mc), Settings (hostname/net), System Information, About.
-4. Recovery: serial shell always available; `pkill Xvfb; pkill jwm` returns to text.
+4. Recovery: serial recovery shell via `aira_safe=1` / `aira_rescue=1`; `pkill Xvfb; pkill jwm` returns to the login prompt.
 
 ## Safe boot / recovery shell
 

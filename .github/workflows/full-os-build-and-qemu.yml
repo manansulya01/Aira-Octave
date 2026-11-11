@@ -44,6 +44,12 @@ on:
       - "scripts/test-audio.sh"
       - "scripts/test-all.sh"
       - "scripts/test-iso.sh"
+      - "scripts/test-login.sh"
+      - "scripts/test-desktop-login.sh"
+      - "scripts/test-firewall.sh"
+      - "scripts/test-update.sh"
+      - "scripts/login-driver.py"
+      - "scripts/desktop-login-driver.py"
 
 permissions:
   contents: read
@@ -95,6 +101,18 @@ jobs:
 
       - name: Verify safe recovery boot
         run: bash scripts/test-safe-mode.sh
+
+      - name: Verify real login gate over serial console in QEMU
+        run: bash scripts/test-login.sh
+
+      - name: Verify authenticated desktop session over serial console in QEMU
+        run: bash scripts/test-desktop-login.sh
+
+      - name: Verify default-deny firewall policy in QEMU
+        run: bash scripts/test-firewall.sh
+
+      - name: Verify signed update machinery in QEMU
+        run: bash scripts/test-update.sh
 
       - name: Verify persistence across reboots
         run: bash scripts/test-storage.sh

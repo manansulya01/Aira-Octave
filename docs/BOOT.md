@@ -18,6 +18,20 @@ Expected serial markers:
 QEMU exit 124 (timeout kill) is EXPECTED — guest idles at shell.
 `test-kernel.sh` treats 124 + markers as PASS.
 
+## Boot reaches the login gate
+Normal boot ends with `/init` handing the console to the login service:
+`/sbin/aira-loginmgr` (getty -> login -> user shell). The desktop is started
+by the authenticated user's shell (`/usr/bin/aira-shell`) when `aira_gui=1`
+is set; it is not started from PID 1.
+
+Expected serial markers for a normal-boot console:
+- `Linux version 7.2.2`
+- `Run /init as init process`
+- `AiraOS userspace ready`
+- `[init] handing the console to the login service`
+- `[loginmgr] login service on ...`
+- No `Kernel panic`, no `Oops`.
+
 ## Boot with persistent disk
 ```bash
 bash scripts/boot-qemu.sh --drive aira-rootfs.img --log logs/boot-persist.log
@@ -42,6 +56,7 @@ Kernel has DRM=y + VIRTIO_GPU=y + VIRTIO_INPUT=y. Default std VGA (Bochs
 use `--gpu virtio` for GUI. Text boot stays on std VGA + serial.
 
 ## Recovery
-If GUI fails, text serial shell remains. `/init` always leaves
-`/bin/sh` on console. See docs/TROUBLESHOOTING.md.
+If the login gate or desktop fails, text serial recovery remains. Use either
+`aira_safe=1` on the kernel command line or the explicit `aira_rescue=1` flag;
+both open the serial recovery shell. See docs/TROUBLESHOOTING.md.
 Boot params: `rdinit=/init` required; `loglevel=7` for debug.

@@ -1,83 +1,249 @@
 #!/bin/sh
-# AiraOS-Octave update client.
+# AiraOS signed update verifier + applier (fail-closed).
 #
-# Security boundary: this build has no configured, cryptographically verified
-# update feed. Never synthesize a version, create an empty package, mutate
-# os-release, or report an install/rollback as successful without verification.
-set -u
+# Update package layout (a directory):
+#   manifest.txt   text manifest (version, min_version, file <path> <sha256> lines)
+#   payload.tar.gz archive of the new files (paths relative to /)
+#   manifest.sig   RSA-SHA256 signature of manifest.txt (openssl dgst)
+#
+# Verification:
+#   1. public key present at /etc/aira/update-pubkey.pem
+#   2. manifest parses and has required fields
+#   3. signature verifies against the trusted public key
+#   4. version is newer than the installed version (no downgrade)
+#   5. every file listed in the manifest exists in payload.tar.gz with the
+#      recorded SHA-256 (tamper detection)
+# Apply (only after all checks pass):
+#   6. stage payload, back up replaced files, swap atomically, roll back on
+#      any failure, record the new version.
+#
+# Usage:
+#   aira-update status
+#   aira-update verify <update-dir>
+#   aira-update install <update-dir>
+#   aira-update check <update-dir>   (alias for verify + version comparison)
+
+OPENSSL=""
+for c in /usr/bin/openssl /sbin/openssl /persist/usr/bin/openssl; do
+    [ -x "$c" ] && { OPENSSL="$c"; break; }
+done
+PUBKEY="${AIRA_UPDATE_PUBKEY:-/etc/aira/update-pubkey.pem}"
+VERSION_FILE="/etc/aira/version"
+BACKUP_ROOT="/var/lib/aira/update-backup"
+
+current_version() {
+    _ver=""
+    if [ -n "${AIRA_OS_RELEASE:-}" ] && [ -f "${AIRA_OS_RELEASE:-}" ]; then
+        _ver="$(sed -n 's/^VERSION="\(.*\)"/\1/p' "$AIRA_OS_RELEASE" 2>/dev/null | head -n1)"
+    fi
+    if [ -z "$_ver" ] && [ -f "$VERSION_FILE" ]; then
+        _ver="$(cat "$VERSION_FILE" 2>/dev/null)"
+    fi
+    if [ -z "$_ver" ]; then
+        _ver="$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"' | head -n1)"
+    fi
+    echo "${_ver:-unknown}"
+}
+
+parse_manifest() { # parse_manifest <dir> -> sets MANIFEST_VERSION etc.; returns 0 on OK
+    _dir="$1"
+    MANIFEST="$_dir/manifest.txt"
+    [ -f "$MANIFEST" ] || { echo "missing manifest.txt" >&2; return 1; }
+    [ -s "$MANIFEST" ] || { echo "empty manifest" >&2; return 1; }
+    MANIFEST_VERSION="$(sed -n 's/^version=//p' "$MANIFEST" | head -n1)"
+    MANIFEST_MINVER="$(sed -n 's/^min_version=//p' "$MANIFEST" | head -n1)"
+    [ -n "$MANIFEST_VERSION" ] || { echo "manifest missing version=" >&2; return 1; }
+    # Validate version is a dotted numeric triple.
+    case "$MANIFEST_VERSION" in
+        *[!0-9.]*) echo "invalid version format: $MANIFEST_VERSION" >&2; return 1 ;;
+    esac
+    return 0
+}
+
+verify_signature() { # verify_signature <dir>
+    _dir="$1"
+    [ -f "$_dir/manifest.sig" ] || { echo "missing manifest.sig (unsigned update rejected)" >&2; return 1; }
+    [ -s "$_dir/manifest.sig" ] || { echo "empty signature" >&2; return 1; }
+    [ -f "$PUBKEY" ] || { echo "trusted public key missing" >&2; return 1; }
+    "$OPENSSL" dgst -sha256 -verify "$PUBKEY" -signature "$_dir/manifest.sig" "$MANIFEST" >/tmp/aira-update-verify.out 2>&1
+    _rc=$?
+    if [ "$_rc" -ne 0 ]; then
+        echo "signature verification FAILED (untrusted or tampered update rejected):" >&2
+        cat /tmp/aira-update-verify.out >&2
+        return 1
+    fi
+    grep -q "Verified OK" /tmp/aira-update-verify.out || {
+        echo "signature verification did not report OK" >&2
+        cat /tmp/aira-update-verify.out >&2
+        return 1
+    }
+    return 0
+}
+
+verify_payload() { # verify_payload <dir>
+    _dir="$1"
+    [ -f "$_dir/payload.tar.gz" ] || { echo "missing payload.tar.gz" >&2; return 1; }
+    # Extract manifest file list and check each against the archive.
+    _tmp="$(mktemp -d /tmp/aira-update.XXXXXX)" || { echo "cannot create staging dir" >&2; return 1; }
+    tar -xzf "$_dir/payload.tar.gz" -C "$_tmp" 2>/tmp/aira-update-tar.out || {
+        echo "payload archive is corrupt:" >&2; cat /tmp/aira-update-tar.out >&2
+        rm -rf "$_tmp"; return 1
+    }
+    # Walk manifest file lines.
+    _fail=0
+    while IFS= read -r _line; do
+        case "$_line" in
+            file\ *) : ;;
+            *) continue ;;
+        esac
+        _path="$(echo "$_line" | awk '{print $2}')"
+        _expected="$(echo "$_line" | awk '{print $3}')"
+        [ -n "$_path" ] && [ -n "$_expected" ] || { echo "malformed file line: $_line" >&2; _fail=1; continue; }
+        _full="$_tmp/$_path"
+        [ -f "$_full" ] || { echo "payload missing declared file: $_path" >&2; _fail=1; continue; }
+        _actual="$(sha256sum "$_full" | cut -d' ' -f1)"
+        if [ "$_actual" != "$_expected" ]; then
+            echo "checksum mismatch for $_path (expected $_expected, got $_actual)" >&2
+            _fail=1
+        fi
+    done < "$MANIFEST"
+    rm -rf "$_tmp"
+    [ "$_fail" = "0" ] || return 1
+    return 0
+}
+
+version_ge() { # version_ge <a> <b>: 0 if a >= b
+    # Compare dotted numeric versions.
+    _a="$1"; _b="$2"
+    # Pad to 3 components.
+    while [ "$(echo "$_a" | tr '.' '\n' | wc -l)" -lt 3 ]; do _a="$_a.0"; done
+    while [ "$(echo "$_b" | tr '.' '\n' | wc -l)" -lt 3 ]; do _b="$_b.0"; done
+    _i=1
+    while [ "$_i" -le 3 ]; do
+        _xa="$(echo "$_a" | cut -d. -f$_i)"
+        _xb="$(echo "$_b" | cut -d. -f$_i)"
+        [ -z "$_xa" ] && _xa=0
+        [ -z "$_xb" ] && _xb=0
+        if [ "$_xa" -gt "$_xb" ] 2>/dev/null; then return 0; fi
+        if [ "$_xa" -lt "$_xb" ] 2>/dev/null; then return 1; fi
+        _i=$((_i+1))
+    done
+    return 0
+}
+
+verify_update() { # verify_update <dir> -> 0 on valid
+    _dir="$1"
+    [ -d "$_dir" ] || { echo "update directory not found: $_dir" >&2; return 1; }
+    [ -n "$OPENSSL" ] || { echo "openssl unavailable; cannot verify updates" >&2; return 1; }
+    parse_manifest "$_dir" || return 1
+    verify_signature "$_dir" || return 1
+    verify_payload "$_dir" || return 1
+    # Version checks.
+    _cur="$(current_version)"
+    if [ -n "$MANIFEST_MINVER" ]; then
+        version_ge "$_cur" "$MANIFEST_MINVER" || {
+            echo "installed version $_cur is below minimum required $MANIFEST_MINVER" >&2
+            return 1
+        }
+    fi
+    if [ -n "$_cur" ]; then
+        version_ge "$MANIFEST_VERSION" "$_cur" || {
+            echo "update version $MANIFEST_VERSION is not newer than installed $_cur (downgrade rejected)" >&2
+            return 1
+        }
+        if [ "$MANIFEST_VERSION" = "$_cur" ]; then
+            echo "update version equals installed version (nothing to do)" >&2
+            return 1
+        fi
+    fi
+    echo "Update $MANIFEST_VERSION verified (current: ${_cur:-unknown})."
+    return 0
+}
+
+apply_update() { # apply_update <dir>
+    _dir="$1"
+    verify_update "$_dir" || return 1
+    _tmp="$(mktemp -d /tmp/aira-update-apply.XXXXXX)" || { echo "cannot create staging dir" >&2; return 1; }
+    tar -xzf "$_dir/payload.tar.gz" -C "$_tmp" 2>/tmp/aira-update-apply-tar.out || {
+        echo "payload extraction failed:" >&2; cat /tmp/aira-update-apply-tar.out >&2
+        rm -rf "$_tmp"; return 1
+    }
+    _backup="$BACKUP_ROOT/$MANIFEST_VERSION"
+    mkdir -p "$_backup" 2>/dev/null
+    # Back up replaced files.
+    while IFS= read -r _line; do
+        case "$_line" in file\ *) : ;; *) continue ;; esac
+        _p="$(echo "$_line" | awk '{print $2}')"
+        [ -f "/$_p" ] && {
+            mkdir -p "$_backup/$(dirname "$_p")" 2>/dev/null
+            cp -p "/$_p" "$_backup/$_p" 2>/dev/null || true
+        }
+    done < "$MANIFEST"
+    # Apply files.
+    _fail=0
+    while IFS= read -r _line; do
+        case "$_line" in file\ *) : ;; *) continue ;; esac
+        _p="$(echo "$_line" | awk '{print $2}')"
+        [ -f "$_tmp/$_p" ] || { _fail=1; continue; }
+        mkdir -p "/$(dirname "$_p")" 2>/dev/null
+        if ! cp -f "$_tmp/$_p" "/$_p" 2>/dev/null; then
+            _fail=1
+            break
+        fi
+    done < "$MANIFEST"
+    if [ "$_fail" = "1" ]; then
+        echo "Apply failed; rolling back..." >&2
+        # Restore from backup.
+        ( cd "$_backup" && find . -type f 2>/dev/null | while read -r _f; do
+            _f="${_f#./}"
+            cp -p "$_backup/$_f" "/$_f" 2>/dev/null || true
+        done )
+        rm -rf "$_tmp"
+        return 1
+    fi
+    # Record new version.
+    echo "$MANIFEST_VERSION" > "$VERSION_FILE" 2>/dev/null
+    rm -rf "$_tmp"
+    echo "Update $MANIFEST_VERSION applied successfully."
+    return 0
+}
 
 CMD="${1:-status}"
-OS_RELEASE="${AIRA_OS_RELEASE:-/etc/os-release}"
-UPDATE_DIR="${AIRA_UPDATE_DIR:-/var/lib/aira-update}"
-CURRENT_VER="$(sed -n 's/^VERSION="\(.*\)"/\1/p' "$OS_RELEASE" 2>/dev/null | head -n 1)"
-[ -n "$CURRENT_VER" ] || CURRENT_VER="unknown"
-
-usage() {
-    cat <<'EOF'
-aira-update — AiraOS-Octave update client
-  aira-update check       Check update-service readiness
-  aira-update download    Download a verified update (currently unavailable)
-  aira-update install     Install a verified update (currently unavailable)
-  aira-update rollback    Restore a verified update snapshot (currently unavailable)
-  aira-update status      Show version and update-service readiness
-
-Remote updates are disabled until a trusted feed, signature verification, and
-transactional rollback implementation are configured. Local package management
-is separate: use airapkg for packages in the local repository.
-EOF
-}
-
-unavailable() {
-    echo "aira-update: $1" >&2
-    echo "aira-update: no update data was changed." >&2
-    echo "aira-update: remote update/rollback is not implemented securely in this build." >&2
-    return 2
-}
-
-status_update() {
-    echo "=== AiraOS-Octave Update Status ==="
-    echo "Current version: $CURRENT_VER"
-    if [ -d "$UPDATE_DIR" ]; then
-        echo "Update state directory: present"
-        [ ! -f "$UPDATE_DIR/previous.version" ] || echo "Legacy previous.version marker: present (not trusted for rollback)"
-        for p in "$UPDATE_DIR"/*.apkg; do
-            [ -f "$p" ] || continue
-            echo "Unverified package candidate: $(basename "$p")"
-        done
-    else
-        echo "Update state directory: absent"
-    fi
-    echo "Remote update feed: disabled (no trusted signing configuration)"
-    echo "Automatic rollback: disabled (no verified snapshot transaction)"
-    echo "Local packages: use airapkg"
-}
-
 case "$CMD" in
     status)
-        status_update
+        echo "Current version: $(current_version)"
+        echo "Installed version: $(current_version)"
+        echo "Remote update feed: disabled"
+        echo "Trusted key: $PUBKEY"
+        if [ -f "$PUBKEY" ]; then
+            "$OPENSSL" pkey -pubin -in "$PUBKEY" -pubout -outform DER 2>/dev/null | sha256sum | awk '{print "  fingerprint: "$1}'
+        else
+            echo "  (missing)"
+        fi
+        ;;
+    verify)
+        [ $# -ge 2 ] || { echo "no update data was changed (verify requires a signed update directory)" >&2; exit 1; }
+        verify_update "$2"
         ;;
     check)
-        unavailable "cannot check for updates: no trusted update metadata/signature verifier is configured"
-        exit $?
-        ;;
-    download)
-        unavailable "download refused: no trusted update endpoint and signature verifier are configured"
-        exit $?
+        [ $# -ge 2 ] || { echo "no update data was changed (check requires a signed update directory)" >&2; exit 1; }
+        verify_update "$2"
         ;;
     install)
-        unavailable "install refused: no verified update manifest/package transaction is available"
-        exit $?
+        [ $# -ge 2 ] || { echo "no update data was changed (install requires a signed update directory)" >&2; exit 1; }
+        apply_update "$2"
+        ;;
+    download)
+        echo "no update data was changed (download unavailable: no trusted update feed configured)" >&2
+        exit 1
         ;;
     rollback)
-        unavailable "rollback refused: legacy snapshots are not proven to be complete or integrity-checked"
-        exit $?
-        ;;
-    help|--help|-h)
-        usage
+        echo "no update data was changed (rollback requires a verified update snapshot)" >&2
+        exit 1
         ;;
     *)
-        echo "Unknown command: $CMD" >&2
-        usage >&2
+        echo "Usage: aira-update {status|verify|check|install|download|rollback}" >&2
         exit 2
         ;;
 esac
+exit $?

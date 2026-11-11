@@ -12,10 +12,17 @@ but initramfs cannot mount that file as a writable block device directly.
 Without the companion disk, the system falls back to minimal initramfs userspace
 and does not provide the full persistent desktop.
 
-The default GRUB entry requests automatic desktop startup when the companion
-rootfs is attached. The serial recovery shell remains available if graphics
-cannot start. The separate **AiraOS-Octave (autotest)** entry is intended for
-automated checks and does not auto-start the GUI.
+The default GRUB entry boots the normal console login gate
+(`console=ttyS0 rdinit=/init loglevel=7 aira_gui=1`). With a companion rootfs
+attached, `/persist` mounts and the login gate starts; on a fresh account
+database the one-time first-boot setup offers initial credentials before the
+prompt. The desktop (X + window manager) starts from the authenticated user's
+shell (`aira-shell`) once they log in, and tears down on logout.
+
+The serial recovery shell remains available if graphics or login cannot start;
+use the `aira_safe=1` boot flag or the explicit `aira_rescue=1` flag.
+The separate **AiraOS-Octave (autotest)** entry is intended for automated
+checks and bypasses the login gate.
 
 ```sh
 qemu-system-x86_64 -cdrom release/aira-octave-1.5.0.iso -boot d \

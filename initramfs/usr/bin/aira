@@ -25,6 +25,7 @@ aira — AiraOS-Octave system command
   aira doctor                health check via IPC bus + direct probes
   aira recovery [check|fix] [component]  system recovery
   aira hardening             apply security hardening
+  aira firewall [apply|status|disable|rules]  manage the default-deny inbound firewall
   aira ipc <args>            IPC bus client (ping|list|call|emit|events)
   aira demo                  guided live demo (real system data)
   aira shutdown [--force]    power off (needs --force)
@@ -200,6 +201,9 @@ case "$cmd" in
     exec /sbin/aira-recovery "$@" ;;
   hardening)
     exec /sbin/aira-hardening ;;
+  firewall)
+    shift || true
+    exec /sbin/aira-firewall "$@" ;;
   shutdown)
     if [ "${2:-}" = "--force" ]; then echo "stopping services..."; /sbin/aira-init shutdown 2>&1; sync; echo "shutting down..."; poweroff -f
     else echo "usage: aira shutdown --force" >&2; exit 2; fi ;;
@@ -207,8 +211,9 @@ case "$cmd" in
     if [ "${2:-}" = "--force" ]; then echo "stopping services..."; /sbin/aira-init shutdown 2>&1; sync; echo "rebooting..."; reboot -f
     else echo "usage: aira reboot --force" >&2; exit 2; fi ;;
   update)
-    echo "AiraOS-Octave $VER — update --check only in v1 (no self-modifying updater)."
-    echo "To update: rebuild via scripts/build-*.sh, verify test-all.sh, reinstall image."
+    shift || true
+    if [ "${1:-}" = "--check" ]; then shift || true; fi
+    exec /sbin/aira-update "$@"
     ;;
   *) echo "unknown: $cmd (try: aira help)" >&2; exit 2 ;;
 esac

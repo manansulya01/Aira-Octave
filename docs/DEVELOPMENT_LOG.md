@@ -541,3 +541,35 @@
 - These documentation corrections do not close those security gaps or make
   the OS daily-use ready. Fresh main-branch workflows triggered by the merge
   are still required before treating the merged revision as verified.
+## 2026-11-11 — Authenticated login, firewall baseline, signed updates, ISO boot (verified)
+
+- Normal boot now ends at an authenticated console login gate: `/init` execs
+  `/sbin/aira-loginmgr`, which supervises `getty` -> busybox `login` on the
+  console tty and respawns the prompt after each session ends. Safe mode and
+  the explicit `aira_rescue=1` flag remain the documented recovery paths to the
+  serial recovery shell. The authenticated user's shell (`/usr/bin/aira-shell`)
+  starts the desktop (X + JWM) when `aira_gui=1` and tears it down on logout.
+- Password storage migrated to the standard SHA-512 crypt format (`$6$salt$hash`,
+  produced by busybox `mkpasswd -m sha512 -P 0`), the format busybox `login`
+  verifies via `crypt(3)`. First-boot setup (`aira-firstboot`) installs initial
+  credentials once; committed account changes are synced to `/persist/etc`.
+- Init restores the persistent account database before the login gate; safe
+  mode never touches persistent data.
+- Firewall baseline shipped and verified: default-deny inbound policy with
+  loopback/established/related and limited ICMP allowed, persisted to
+  `/etc/aira/firewall.rules`; enforcement verified in QEMU via
+  `scripts/test-firewall.sh` (with kernel netfilter filter-table options enabled
+  for the legacy iptables backend).
+- Signed update machinery shipped and verified: fail-closed RSA-SHA256 manifest
+  verification, payload SHA-256 checks, downgrade refusal, unsigned/tampered
+  rejection; verified in QEMU via `scripts/test-update.sh`.
+- Release ISO boot test updated for the login-first flow (`scripts/test-iso.sh`)
+  and now PASSES against the 1.5.0 release ISO with the companion rootfs attached.
+- Verification this session (all real runs with exit statuses checked):
+  userspace static PASS, kernel PASS, safe mode PASS, login 9/9 PASS,
+  desktop login 9/9 PASS, user 90/90 PASS, firewall PASS, update PASS,
+  release build PASS, ISO boot PASS.
+- Remaining blockers: Secure Boot/full-disk encryption, physical hardware
+  validation, per-application firewall allow policy, service-supervisor least
+  privilege, physical installer hardware validation.
+

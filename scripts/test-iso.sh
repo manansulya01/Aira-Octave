@@ -65,7 +65,8 @@ set -u
 PASS=1
 grep -q "Linux version" "$LOG" || { echo "MISS Linux version"; PASS=0; }
 grep -q "AiraOS userspace ready" "$LOG" || { echo "MISS userspace"; PASS=0; }
-grep -q "\[init\] auto-starting AiraOS desktop (background)" "$LOG" || { echo "MISS default desktop launch request"; PASS=0; }
+grep -q "\[init\] handing the console to the login service" "$LOG" || { echo "MISS login gate handoff to login manager"; PASS=0; }
+grep -q "\[loginmgr\] login service on" "$LOG" || { echo "MISS login service started"; PASS=0; }
 grep -q "\[init\] /persist mounted from /dev/vda" "$LOG" || { echo "MISS persistent rootfs mount"; PASS=0; }
 grep -qi "Kernel panic" "$LOG" && { echo "panic!"; PASS=0; } || true
 cp -f "$LOG" "$OUTDIR/iso-last.log"
