@@ -1,68 +1,21 @@
 #!/bin/sh
-# AiraOS getty/login - simple login prompt for serial/console.
-# Supports username/password authentication.
+# AiraOS console login service.
+#
+# Runs busybox getty on the given tty: getty displays /etc/issue, prompts for
+# a username, and hands off to /bin/login. login verifies the password against
+# /etc/shadow using crypt(3) (SHA-512 "$6$..." entries written by aira-user
+# passwd), then starts the account's login shell with correct uid/gid/groups.
+# There is deliberately no fallback that skips authentication: a terminal that
+# cannot authenticate gets no session.
 
-PORT="${1:-/dev/console}"
-BAUD="${2:-115200}"
+TTY="${1:-}"
+SPEED="${2:-115200}"
 
-# Set up terminal
-stty -F "$PORT" "$BAUD" cs8 -cstopb -parenb 2>/dev/null || true
+[ -n "$TTY" ] || { echo "usage: aira-getty <tty-device> [baud]" >&2; exit 2; }
+[ -c "$TTY" ] || { echo "aira-getty: $TTY is not a character device" >&2; exit 2; }
+command -v getty >/dev/null 2>&1 || { echo "aira-getty: busybox getty unavailable" >&2; exit 2; }
 
-while true; do
-    echo
-    echo "AiraOS-Octave login:"
-    echo -n "Username: "
-    read -r USERNAME < "$PORT"
-    
-    [ -n "$USERNAME" ] || continue
-    
-    # Check if user exists
-    if ! grep -q "^$USERNAME:" /etc/passwd; then
-        echo "Login incorrect"
-        continue
-    fi
-    
-    # Check if account is locked
-    PASS_HASH=$(grep "^$USERNAME:" /etc/shadow | cut -d: -f2)
-    if [ "$PASS_HASH" = "!" ] || [ "$PASS_HASH" = "!!" ]; then
-        echo "Account locked"
-        continue
-    fi
-    
-    echo -n "Password: "
-    stty -echo < "$PORT"
-    read -r PASSWORD < "$PORT"
-    stty echo < "$PORT"
-    echo
-    
-    # Verify password (simple hash comparison)
-    if [ "$PASS_HASH" = "*" ]; then
-        # No password set - allow login
-        :
-    else
-        # Check hash
-        INPUT_HASH=$(echo -n "$PASSWORD" | sha256sum 2>/dev/null | cut -d' ' -f1)
-        [ "$INPUT_HASH" = "$PASS_HASH" ] || { echo "Login incorrect"; continue; }
-    fi
-    
-    # Login successful
-    UID=$(grep "^$USERNAME:" /etc/passwd | cut -d: -f3)
-    GID=$(grep "^$USERNAME:" /etc/passwd | cut -d: -f4)
-    HOME=$(grep "^$USERNAME:" /etc/passwd | cut -d: -f6)
-    SHELL=$(grep "^$USERNAME:" /etc/passwd | cut -d: -f7)
-    
-    export HOME="$HOME"
-    export USER="$USERNAME"
-    export LOGNAME="$USERNAME"
-    export SHELL="$SHELL"
-    export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-    
-    # Set groups
-    GROUPS=$(aira-user groups "$USERNAME" 2>/dev/null | tr ',' ' ')
-    export GROUPS
-    
-    cd "$HOME"
-    
-    # Execute shell
-    exec su -s "$SHELL" "$USERNAME" < "$PORT" > "$PORT" 2>&1
-done
+# -L: ignore carrier detect (local serial/VT lines have none).
+# getty runs as root (it must, to own the session); it execs login, which
+# drops privileges only after successful authentication.
+exec getty -L "$SPEED" "$TTY" linux

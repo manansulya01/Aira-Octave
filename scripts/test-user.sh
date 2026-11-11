@@ -163,12 +163,12 @@ P adduser badpath --shell "/bin/sh;id" >/dev/null 2>&1 && bad "shell metachars r
 P adduser badpath --gecos "a:b" >/dev/null 2>&1 && bad "gecos colon rejected" || ok "gecos colon rejected"
 P addgroup grp1 --gid abc >/dev/null 2>&1 && bad "group bad gid rejected" || ok "group bad gid rejected"
 
-echo "--- passwd hashing is salted, not a bare digest ---"
+echo "--- passwd hashing is standard salted crypt, verifiable by login ---"
 printf 'hunter2hunter2\n' | P passwd newuser --stdin >/dev/null 2>&1
 LINE="$(awk -F: '$1=="newuser" { print $2; exit }' "$AIRA_USER_ETC/shadow")"
 case "$LINE" in
-  *aira1*) ok "uses tagged hash format" ;;
-  *) bad "uses tagged hash format (got: ${LINE:-none})" ;;
+  '$6$'*) ok "uses SHA-512 crypt format (login-verifiable)" ;;
+  *) bad "uses SHA-512 crypt format (got: ${LINE:-none})" ;;
 esac
 case "$LINE" in
   *'$'*) ok "hash carries salt/params" ;;
@@ -185,8 +185,8 @@ L2="$(awk -F: '$1=="testuser" { print $2; exit }' "$AIRA_USER_ETC/shadow")"
 [ -n "$L1" ] && [ "$L1" != "$L2" ] && ok "identical passwords hash differently (salted)" || bad "identical passwords hash differently (salted)"
 # Weak passwords refused
 printf 'short\n' | P passwd newuser --stdin >/dev/null 2>&1 && bad "short password refused" || ok "short password refused"
-P passwd root --stdin </dev/null >/dev/null 2>&1 && bad "root passwd refused" || ok "root passwd refused"
-awk -F: '$1=="newuser" { exit ($2 ~ /^\$aira1\$/ ? 0 : 1) }' "$AIRA_USER_ETC/shadow" \
+P passwd root --stdin </dev/null >/dev/null 2>&1 && bad "empty password refused for root" || ok "empty password refused for root"
+awk -F: '$1=="newuser" { exit ($2 ~ /^\$6\$/ ? 0 : 1) }' "$AIRA_USER_ETC/shadow" \
   && ok "short-password attempt did not corrupt hash" || bad "short-password attempt did not corrupt hash"
 
 echo "--- shadow stays non-world-readable ---"

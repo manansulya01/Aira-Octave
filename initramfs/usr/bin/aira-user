@@ -16,6 +16,7 @@ aira-user — AiraOS user management
   aira-user groups <name>
   aira-user list
   aira-user login <name>    # Start login shell as user (requires root)
+  aira-user loginpossible   # Exit 0 when some account can authenticate
 EOF
 }
 
@@ -153,6 +154,24 @@ _tmpfile() { # _tmpfile <basename>
         exit 1
     }
 }
+_persist_accounts() { # keep the persistent copy of the account database in sync
+    # The runtime /etc is RAM-only (initramfs root). Without this sync, a
+    # reboot would drop every credential change while the first-boot marker
+    # survived on the data disk, permanently locking an installed system.
+    # Boot restores the same files (see /init), so this is the write side of
+    # the account-database durability contract.
+    grep -q " /persist " /proc/mounts 2>/dev/null || return 0
+    mkdir -p /persist/etc 2>/dev/null || return 0
+    cp -f "$PASSWD" /persist/etc/passwd 2>/dev/null || return 1
+    cp -f "$SHADOW" /persist/etc/shadow 2>/dev/null || return 1
+    cp -f "$GROUP" /persist/etc/group 2>/dev/null || return 1
+    chmod 644 /persist/etc/passwd /persist/etc/group 2>/dev/null || true
+    chown root:root /persist/etc/shadow 2>/dev/null || true
+    chmod 640 /persist/etc/shadow 2>/dev/null || true
+    sync 2>/dev/null || true
+    return 0
+}
+
 _commit() { # _commit <tmp> <target> [mode]
     _c_src="$1"; _c_target="$2"; _c_requested_mode="${3:-}"
     [ -s "$_c_src" ] || { rm -f "$_c_src"; echo "Refusing to write empty $_c_target" >&2; return 1; }
@@ -186,6 +205,14 @@ _commit() { # _commit <tmp> <target> [mode]
         rm -f "$_c_src" "$_c_stage"; echo "Failed to atomically replace $_c_target" >&2; return 1
     fi
     rm -f "$_c_src"
+    # Account files changed: push the update to the persistent copy so it
+    # survives reboot. A failed sync must not undo the (already applied)
+    # runtime change, but it must be visible.
+    case "$_c_target" in
+        "$PASSWD"|"$SHADOW"|"$GROUP")
+            _persist_accounts || echo "Warning: account change is RAM-only (persistent copy not updated)" >&2
+            ;;
+    esac
     return 0
 }
 
@@ -412,7 +439,11 @@ case "$cmd" in
         require_name "$NAME"
 
         name_exists "$PASSWD" "$NAME" || { echo "User $NAME does not exist"; exit 1; }
-        [ "$NAME" = "root" ] && { echo "Refusing to set the root password via this tool (use recovery)"; exit 1; }
+        # Note: password changes include the root account itself — initial
+        # root credential setup happens from the console (first boot / safe
+        # mode). Unprivileged callers are stopped by file permissions: the
+        # commit below cannot write root-owned /etc/shadow, so the operation
+        # fails closed without special-casing the check here.
 
         if [ "$STDIN" = "1" ]; then
             read -r PASS
@@ -431,23 +462,22 @@ case "$cmd" in
         
         [ -n "$PASS" ] || { echo "Empty password refused" >&2; exit 1; }
         [ "${#PASS}" -ge 8 ] || { echo "Password too short (minimum 8 characters)" >&2; exit 1; }
-        # Salted + iterated digest. A bare unsalted digest is rainbow-table
-        # crackable and makes identical passwords identical on disk.
-        SALT="$(head -c 12 /dev/urandom 2>/dev/null | sha256sum 2>/dev/null | cut -c1-16)"
-        [ -n "$SALT" ] || SALT="$(awk -v s="$$-$(date +%s 2>/dev/null || echo 0)" 'BEGIN{printf "%016x", s*2654435761%4294967296}')"
-        HASH="$(printf '%s' "$PASS" | sha256sum 2>/dev/null | cut -d' ' -f1)"
-        if [ -z "$HASH" ]; then
-            echo "Cannot hash password (sha256sum unavailable) — refusing to store plaintext" >&2
-            exit 1
-        fi
-        _i=0
-        while [ "$_i" -lt "${AIRA_USER_HASH_ROUNDS:-1000}" ]; do
-            HASH="$(printf '%s%s%s' "$SALT" "$HASH" "$_i" | sha256sum 2>/dev/null | cut -d' ' -f1)"
-            [ -n "$HASH" ] || { echo "Hashing failed" >&2; exit 1; }
-            _i=$((_i+1))
-        done
-        # $aira1$<rounds>$<salt>$<hash> — '$' is legal inside a shadow field.
-        _newhash="\$aira1\$${AIRA_USER_HASH_ROUNDS:-1000}\$$SALT\$$HASH"
+        # Standard salted SHA-512 crypt ("$6$salt$hash") produced by busybox
+        # mkpasswd. This is the exact format busybox login(1) verifies through
+        # crypt(3), so a credential set here is actually usable for
+        # authentication. The previous project-specific iterated-digest format
+        # could never be checked by the system's own login path, which made
+        # "set a password" a dead end.
+        # The password is piped over fd 0 so it never appears in argv.
+        _newhash="$(printf '%s\n' "$PASS" | /bin/busybox mkpasswd -m sha512 -P 0 2>/dev/null)"
+        case "$_newhash" in
+            "\$6\$"*) : ;;
+            *)
+                echo "Password hashing failed (mkpasswd sha512 unavailable) — refusing to store a credential the login path cannot verify" >&2
+                unset PASS PASS1 PASS2
+                exit 1
+                ;;
+        esac
         _stmp="$(_tmpfile shadow)"
         awk -F: -v n="$NAME" -v h="$_newhash" 'BEGIN{OFS=":"} $1==n{$2=h} {print}' "$SHADOW" > "$_stmp" 2>/dev/null \
             || { rm -f "$_stmp"; echo "Failed to update $SHADOW" >&2; exit 1; }
@@ -656,6 +686,18 @@ case "$cmd" in
         echo
         echo "Groups:"
         awk -F: '{printf "  %-15s gid=%-5s\n", $1, $3}' "$GROUP"
+        ;;
+
+    loginpossible)
+        # Exit 0 when at least one account holds a hash the login path can
+        # verify (crypt format, e.g. "$6$..." SHA-512). Locked ("!"), masked
+        # ("*"), empty, and placeholder ("x") fields all mean the login prompt
+        # cannot lead to a session; the login gate then offers first-boot
+        # setup instead of a dead end. Fail closed: ambiguous = unusable.
+        awk -F: '
+            $2 ~ /^\$/ { found=1; exit }
+            END { exit (found ? 0 : 1) }
+        ' "$SHADOW" 2>/dev/null
         ;;
 
     login)

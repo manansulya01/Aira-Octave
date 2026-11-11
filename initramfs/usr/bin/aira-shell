@@ -1,0 +1,55 @@
+#!/bin/sh
+# aira-shell — login shell for the AiraOS desktop user (uid 1000).
+#
+# Started by login(1) after successful authentication. If the boot requested a
+# graphical session (aira_gui=1, the default release ISO entry), this shell
+# starts the desktop exactly once per boot, as the authenticated (unprivileged)
+# user — never from PID 1, never without authentication.
+#
+# Session lifecycle: this shell stays the parent of the graphical session and
+# tears it down when the user logs out, so the console returns to the getty
+# prompt with no unattended X server left behind.
+
+export PATH=/persist/usr/bin:/persist/bin:/persist/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export TERM="${TERM:-linux}"
+
+cleanup_session() {
+    [ -n "${SPID:-}" ] && kill "$SPID" 2>/dev/null
+    pidof Xvfb >/dev/null 2>&1 && killall -q Xvfb 2>/dev/null
+    pidof Xorg >/dev/null 2>&1 && killall -q Xorg 2>/dev/null
+    pidof jwm  >/dev/null 2>&1 && killall -q jwm 2>/dev/null
+    rm -f /tmp/.aira-session.boot 2>/dev/null
+}
+
+start_desktop_session() {
+    if [ -x /persist/usr/bin/aira-session ]; then
+        SESSION_BIN=/persist/usr/bin/aira-session
+    elif [ -x /usr/bin/aira-session ]; then
+        SESSION_BIN=/usr/bin/aira-session
+    else
+        echo "[aira-shell] aira_gui=1 requested but no desktop session found (need the persistent rootfs)"
+        return 1
+    fi
+    touch /tmp/.aira-session.boot 2>/dev/null || true
+    echo "[aira-shell] starting AiraOS desktop session (display :0)"
+    "$SESSION_BIN" --display :0 >/tmp/aira-session.log 2>&1 &
+    SPID=$!
+    trap cleanup_session EXIT
+    trap 'cleanup_session; exit 143' TERM
+    trap 'cleanup_session; exit 130' INT
+    return 0
+}
+
+if [ "$(id -u)" = "1000" ] &&
+   grep -Eq '(^|[[:space:]])aira_gui=1([[:space:]]|$)' /proc/cmdline 2>/dev/null &&
+   [ ! -f /tmp/.aira-session.boot ] &&
+   ! pidof jwm >/dev/null 2>&1; then
+    start_desktop_session || true
+fi
+
+# Interactive shell as a child of this process, so the session cleanup above
+# runs when the user logs out. (busybox sh reads ~/.profile via ENV? No: this
+# wrapper is the shell named in /etc/passwd, so everything is already set up.)
+/bin/sh
+_rc=$?
+exit $_rc

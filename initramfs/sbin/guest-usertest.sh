@@ -78,11 +78,11 @@ fi
 "$U" adduser uidclash --uid 2001 >/dev/null 2>&1 && bad "duplicate uid rejected" || ok "duplicate uid rejected"
 grep -q '^testuser:x:2001:' /etc/passwd && ok "existing account intact after rejection" || bad "existing account lost"
 
-# --- password: salted, tagged, never a bare digest ---
+# --- password: standard salted crypt, verifiable by the login path ---
 printf 'guestpass123\n' | "$U" passwd testuser --stdin >/dev/null 2>&1 && ok "passwd set" || bad "passwd set failed"
 _PW="$(awk -F: '$1=="testuser" { print $2; exit }' /etc/shadow)"
 case "$_PW" in
-  '$aira1$'*) ok "password stored in tagged salted format" ;;
+  '$6$'*) ok "password stored in SHA-512 crypt format" ;;
   *) bad "password format: $_PW" ;;
 esac
 case "$_PW" in *'$'*) ok "hash carries salt/params" ;; *) bad "hash missing salt" ;; esac
@@ -90,7 +90,7 @@ printf 'guestpass123\n' | "$U" passwd aira --stdin >/dev/null 2>&1
 _PW2="$(awk -F: '$1=="aira" { print $2; exit }' /etc/shadow)"
 [ -n "$_PW2" ] && [ "$_PW" != "$_PW2" ] && ok "same password -> different hash (salted)" || bad "same password -> same hash (not salted)"
 printf 'x\n' | "$U" passwd testuser --stdin >/dev/null 2>&1 && bad "short password refused" || ok "short password refused"
-awk -F: '$1=="testuser" { exit ($2 ~ /^\$aira1\$/ ? 0 : 1) }' /etc/shadow && ok "refused password did not corrupt hash" || bad "hash corrupted by refused attempt"
+awk -F: '$1=="testuser" { exit ($2 ~ /^\$6\$/ ? 0 : 1) }' /etc/shadow && ok "refused password did not corrupt hash" || bad "hash corrupted by refused attempt"
 
 # --- usermod / lock / unlock ---
 "$U" usermod testuser --uid 2002 >/dev/null 2>&1 && ok "usermod uid" || bad "usermod uid"

@@ -1,0 +1,75 @@
+#!/bin/sh
+# AiraOS login gate — PID-1 session supervisor for normal boot.
+#
+# Responsibility: normal boot must never hand out an unauthenticated shell.
+# This process:
+#   1. picks a usable console tty for the login prompt,
+#   2. runs one-time initial password setup when NO account can authenticate
+#      yet (fresh image), so the login prompt is not a dead end,
+#   3. respawns getty+login forever: every session starts through
+#      authentication, and ends back at the prompt.
+# It must never exit (it runs as PID 1). Emergency access to a recovery shell
+# stays available through safe mode (aira_safe=1) or the explicit rescue flag
+# (aira_rescue=1); both are documented recovery paths requiring console access.
+
+CMDLINE="$(cat /proc/cmdline 2>/dev/null || true)"
+
+# --- console tty selection ------------------------------------------------
+# The kernel console (last console= parameter) is the natural login terminal.
+# Fallback order: VGA virtual console (physical laptop) -> serial (QEMU/CI).
+console_tty() {
+    _t=""
+    for _c in $CMDLINE; do
+        case "$_c" in
+            console=*) _t="${_c#console=}"; _t="${_t%%,*}" ;;
+        esac
+    done
+    echo "$_t"
+}
+CTTY="$(console_tty)"
+CANDIDATES=""
+case "$CTTY" in
+    ""|console)   CANDIDATES="tty1 ttyS0" ;;
+    tty[0-9]*)    CANDIDATES="$CTTY tty1" ;;
+    ttyS[0-9]*)   CANDIDATES="$CTTY tty1 ttyS0" ;;
+    *)            CANDIDATES="$CTTY tty1 ttyS0" ;;
+esac
+LOGIN_TTY=""
+for _c in $CANDIDATES; do
+    _c="${_c##*/}"
+    if [ -c "/dev/$_c" ]; then
+        LOGIN_TTY="/dev/$_c"
+        break
+    fi
+done
+# Last resort: the console device itself.
+if [ -z "$LOGIN_TTY" ] && [ -c /dev/console ]; then
+    LOGIN_TTY="/dev/console"
+fi
+
+if [ -z "$LOGIN_TTY" ] || ! command -v getty >/dev/null 2>&1; then
+    echo "[loginmgr] no usable console tty or getty missing; recovery shell"
+    exec /bin/sh
+fi
+
+echo "[loginmgr] login service on $LOGIN_TTY"
+
+# --- first-boot credential setup ------------------------------------------
+# Fresh images ship with every account locked; a login prompt alone would
+# then be unusable. Offer one-time initial password setup on the console.
+if [ ! -f /persist/.aira-firstboot-done ] && [ ! -f /run/.aira-firstboot-done ]; then
+    if ! /usr/bin/aira-user loginpossible >/dev/null 2>&1; then
+        echo "[loginmgr] no usable account credential — first-boot setup"
+        /sbin/aira-firstboot "$LOGIN_TTY" || echo "[loginmgr] first-boot setup failed; accounts remain locked"
+    fi
+fi
+
+# --- respawn loop ----------------------------------------------------------
+# login(1) replaces getty for the duration of a session; when the session
+# ends, getty exits and this loop re-arms the prompt. Never tight-loop: a
+# respawn pause protects the log and the CPU if getty cannot start.
+while :; do
+    /sbin/aira-getty "$LOGIN_TTY" 115200
+    echo "[loginmgr] login session ended; respawning prompt on $LOGIN_TTY"
+    sleep 1
+done

@@ -57,6 +57,8 @@ for x in \
   "$SRC/init" \
   "$SRC/sbin/aira-ipc-handle" "$SRC/sbin/aira-ipcd" "$SRC/sbin/aira-init" \
   "$SRC/sbin/aira-install" "$SRC/sbin/aira-update" \
+  "$SRC/sbin/aira-getty" "$SRC/sbin/aira-loginmgr" "$SRC/sbin/aira-firstboot" \
+  "$SRC/usr/bin/aira-shell" \
   "$SRC/sbin/guest-autotest.sh" "$SRC/sbin/guest-demo.sh" "$SRC/sbin/guest-supporttest.sh" \
   "$SRC/sbin/guest-fileops.sh" "$SRC/sbin/guest-guidemo.sh" \
   "$SRC/sbin/guest-guivisible.sh" "$SRC/sbin/guest-inputtest.sh" \
@@ -64,6 +66,7 @@ for x in \
   "$SRC/sbin/guest-termtest.sh" "$SRC/sbin/guest-nettest.sh" \
   "$SRC/sbin/guest-netpersist.sh" "$SRC/sbin/guest-devperm.sh" \
   "$SRC/sbin/guest-doctest.sh" "$SRC/sbin/guest-usertest.sh" \
+  "$SRC/sbin/guest-logintest.sh" \
   "$SRC/etc/aira/doctor-probes" \
   "$SRC/etc/aira/settings-schema" \
   "$SRC/usr/bin/aira" "$SRC/usr/bin/aira-ipc" "$SRC/usr/bin/aira-files" \
@@ -88,6 +91,9 @@ done
 for need in init sbin/aira-ipc-handle sbin/guest-nettest.sh \
             sbin/guest-netpersist.sh sbin/guest-devperm.sh \
             sbin/guest-usertest.sh sbin/guest-supporttest.sh \
+            sbin/guest-logintest.sh \
+            sbin/aira-getty sbin/aira-loginmgr sbin/aira-firstboot \
+            usr/bin/aira-shell \
             sbin/aira-install sbin/aira-update \
             usr/bin/aira-net usr/bin/aira-doctor usr/bin/aira-user usr/bin/aira-support-bundle \
             etc/aira/doctor-probes etc/aira/settings-schema \

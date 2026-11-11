@@ -49,6 +49,8 @@ for spec in \
     "features:scripts/test-features.sh" \
     "release-guards:scripts/test-build-release-guards.sh" \
     "files:scripts/test-files.sh" \
+    "login:scripts/test-login.sh" \
+    "desktop-login:scripts/test-desktop-login.sh" \
     "safe-mode:scripts/test-safe-mode.sh" \
     "settings:scripts/test-settings.sh" \
     "terms:scripts/test-terms.sh" \

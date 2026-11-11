@@ -177,6 +177,30 @@ if [ "$SAFE_MODE" -eq 0 ] && [ "${PERSIST_MOUNTED:-0}" -eq 1 ]; then
   fi
 fi
 
+# Account-database durability: the runtime /etc lives in the initramfs (RAM),
+# so credentials set at first boot would otherwise vanish at poweroff while
+# the first-boot marker survived on disk — permanently locking an installed
+# system. Restore the persistent copy (kept in sync by aira-user on every
+# change) before the login gate. Only in normal boot with /persist mounted;
+# safe mode never touches persistent data.
+if [ "$SAFE_MODE" -eq 0 ] && [ "${PERSIST_MOUNTED:-0}" -eq 1 ]; then
+  if [ -s /persist/etc/shadow ] && [ -s /persist/etc/passwd ] && [ -s /persist/etc/group ]; then
+    cp -f /persist/etc/passwd /etc/passwd 2>/dev/null &&
+    cp -f /persist/etc/shadow /etc/shadow 2>/dev/null &&
+    cp -f /persist/etc/group /etc/group 2>/dev/null || {
+      echo "[init] account restore failed; keeping RAM account database"
+    }
+    if [ -s /persist/etc/gshadow ]; then
+      cp -f /persist/etc/gshadow /etc/gshadow 2>/dev/null || true
+    fi
+    chmod 644 /etc/passwd /etc/group 2>/dev/null || true
+    chown root:root /etc/shadow 2>/dev/null || true
+    chmod 640 /etc/shadow 2>/dev/null || true
+    [ -f /etc/gshadow ] && chmod 640 /etc/gshadow 2>/dev/null || true
+    echo "[init] account database restored from persistent storage"
+  fi
+fi
+
 # PATH + motd
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=/root
@@ -212,34 +236,30 @@ if [ "$SAFE_MODE" -eq 1 ]; then
   exec /bin/sh
 fi
 
-# Optional auto-GUI: release ISO default entry requests aira_gui=1.
-# Start after /persist is mounted; keep the serial recovery shell available.
-# Headless/automated modes retain their own GUI test lifecycle.
-if grep -q "aira_gui=1" /proc/cmdline 2>/dev/null && ! grep -q "aira_guidemo=1" /proc/cmdline 2>/dev/null && ! grep -q "aira_inputtest=1" /proc/cmdline 2>/dev/null && ! grep -q "aira_guivisible=1" /proc/cmdline 2>/dev/null && ! grep -q "aira_autotest=1" /proc/cmdline 2>/dev/null; then
-  echo "[init] aira_gui=1 — preparing auto desktop"
-  AUTO_GUI_LOG=/tmp/aira-gui-session.log
-  rm -f "$AUTO_GUI_LOG" 2>/dev/null || true
-  if [ -x /persist/usr/bin/aira-session ]; then
-    echo "[init] auto-starting AiraOS desktop (background)"
-    ( sleep 2; /persist/usr/bin/aira-session --display :0 >"$AUTO_GUI_LOG" 2>&1 ) &
-  elif [ -x /usr/bin/aira-session ]; then
-    echo "[init] auto-starting AiraOS desktop (background)"
-    ( sleep 2; aira-session --display :0 >"$AUTO_GUI_LOG" 2>&1 ) &
+# Graphical sessions are no longer started from PID 1: an unauthenticated
+# desktop would be exactly the "interactive session without authentication"
+# this boot path exists to prevent. The desktop session starts from the login
+# shell of the authenticated desktop user instead — see /usr/bin/aira-shell,
+# which starts it once per boot when the kernel command line requests
+# aira_gui=1 (the default release ISO entry).
+
+# Explicit recovery hatch. Safe mode above and this flag are the documented
+# paths to a recovery shell; both require console/physical access. Normal
+# boots always reach the login gate at the end of init.
+if grep -q "aira_rescue=1" /proc/cmdline 2>/dev/null; then
+  echo "[init] aira_rescue=1 — recovery shell requested"
+  exec /bin/sh
+fi
+
+# Login verification (real getty+login driven from the host over a second
+# serial pty; see scripts/test-login.sh).
+if grep -q "aira_logintest=1" /proc/cmdline 2>/dev/null; then
+  echo "[init] aira_logintest=1 detected, running login verification"
+  if [ -x /sbin/guest-logintest.sh ]; then
+    exec /sbin/guest-logintest.sh
   else
-    echo "[init] aira_gui requested but no session found (need -drive aira-rootfs.img)"
-  fi
-  if [ -x /persist/usr/bin/aira-session ] || [ -x /usr/bin/aira-session ]; then
-    _auto_gui_ready=0
-    for _auto_gui_wait in 1 2 3 4 5 6 7 8; do
-      if pgrep -x jwm >/dev/null 2>&1; then _auto_gui_ready=1; break; fi
-      sleep 1
-    done
-    if [ "$_auto_gui_ready" -eq 1 ]; then
-      echo "[init] AiraOS desktop startup confirmed"
-    else
-      echo "[init] AiraOS desktop startup not confirmed; serial recovery shell remains available"
-      [ -r "$AUTO_GUI_LOG" ] && tail -n 20 "$AUTO_GUI_LOG"
-    fi
+    echo "[init] guest-logintest.sh missing"
+    exec /bin/sh
   fi
 fi
 
@@ -399,6 +419,7 @@ if grep -q "aira_autotest=1" /proc/cmdline 2>/dev/null; then
   fi
 fi
 
-echo "[init] launching shell (recovery shell always available)"
-echo
-exec /bin/sh
+# Normal boot ends at the login gate: getty + login on the console. No
+# unauthenticated shell is provided on this path.
+echo "[init] handing the console to the login service"
+exec /sbin/aira-loginmgr

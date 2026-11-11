@@ -1,0 +1,123 @@
+#!/bin/sh
+# AiraOS first-boot credential setup.
+#
+# A fresh AiraOS image ships with every account locked: no credential can
+# authenticate, so a login prompt alone would be a dead end. This script runs
+# once, on the physical console, before the login service starts, and sets
+# initial passwords through the normal account tool (aira-user passwd), which
+# stores standard SHA-512 crypt hashes verified by login(1).
+#
+# It is interactive and requires console access — the same trust assumption
+# as any OS installer. It never runs in safe mode and never in automated test
+# boots (the login gate skips it whenever a test hook is present).
+
+TTY="${1:-/dev/console}"
+MARKER_PERSIST="/persist/.aira-firstboot-done"
+MARKER_RAM="/run/.aira-firstboot-done"
+
+if [ "$(id -u)" != "0" ]; then
+    echo "firstboot requires root" >&2
+    exit 1
+fi
+if [ ! -c "$TTY" ]; then
+    echo "firstboot: $TTY is not a usable console" >&2
+    exit 2
+fi
+
+# Never redo setup that already happened (installed systems persist the
+# marker; live systems keep it for the current boot only).
+[ -f "$MARKER_PERSIST" ] || [ -f "$MARKER_RAM" ] && exit 0
+# If some account can already authenticate, setup is pointless.
+/usr/bin/aira-user loginpossible >/dev/null 2>&1 && exit 0
+
+read_secret() { # read_secret <prompt> — reads a line from the console, echo off
+    printf '%s' "$1" > "$TTY"
+    stty -F "$TTY" -echo 2>/dev/null || true
+    IFS= read -r _PW < "$TTY"
+    stty -F "$TTY" echo 2>/dev/null || true
+    printf '\n' > "$TTY"
+    printf '%s' "$_PW"
+}
+
+read_line() { # read_line <prompt> — reads an echoed line from the console
+    printf '%s' "$1" > "$TTY"
+    IFS= read -r _LINE < "$TTY"
+    printf '\n' > "$TTY"
+    printf '%s' "$_LINE"
+}
+
+set_password() { # set_password <name> — prompts twice, applies via aira-user
+    _tries=0
+    while [ "$_tries" -lt 3 ]; do
+        _p1="$(read_secret "New password for $_name: ")"
+        _p2="$(read_secret "Retype password for $_name: ")"
+        case "$_p1" in
+            "") printf '%s\n' "Password cannot be empty." > "$TTY" ;;
+            *)
+                if [ "$_p1" = "$_p2" ]; then
+                    printf '%s\n' "$_p1" | /usr/bin/aira-user passwd "$_name" --stdin > /tmp/.aira-firstboot-cmd.log 2>&1
+                    _rc=$?
+                    case "$_rc" in
+                        0)
+                            printf '%s\n' "Password set for $_name." > "$TTY"
+                            return 0
+                            ;;
+                        *)
+                            sed 's/^/  /' /tmp/.aira-firstboot-cmd.log > "$TTY" 2>/dev/null || true
+                            ;;
+                    esac
+                else
+                    printf '%s\n' "Passwords do not match." > "$TTY"
+                fi
+                ;;
+        esac
+        _tries=$((_tries + 1))
+    done
+    return 1
+}
+
+printf '%s\n' "" > "$TTY"
+printf '%s\n' "========================================" > "$TTY"
+printf '%s\n' "  AiraOS-Octave first boot" > "$TTY"
+printf '%s\n' "========================================" > "$TTY"
+printf '%s\n' "This system has no usable login credentials yet." > "$TTY"
+printf '%s\n' "Set a password for the desktop account 'aira' to use the system." > "$TTY"
+printf '%s\n' "Minimum 8 characters. Input is not echoed." > "$TTY"
+printf '%s\n' "" > "$TTY"
+
+_name=aira
+if ! set_password; then
+    printf '%s\n' "Initial setup did not complete; the login prompt stays locked." > "$TTY"
+    printf '%s\n' "Complete setup later from safe mode: aira-user passwd aira" > "$TTY"
+    exit 1
+fi
+
+# Optional administrative account. Root stays locked unless explicitly chosen,
+# which is fail-closed: administrative access then requires safe mode.
+_ans="$(read_line "Set a password for the root (administrative) account? [y/N]: ")"
+case "$_ans" in
+    [yY]|[yY][eE][sS])
+        _name=root
+        if set_password; then
+            printf '%s\n' "Root account enabled." > "$TTY"
+        else
+            printf '%s\n' "Root setup failed; root stays locked." > "$TTY"
+        fi
+        ;;
+    *)
+        printf '%s\n' "Root account stays locked (safe mode remains available for administration)." > "$TTY"
+        ;;
+esac
+
+# Mark completion. Prefer persistent storage (real installs); fall back to
+# RAM (live boots re-run setup next boot, which is honest for live media).
+if grep -q " /persist " /proc/mounts 2>/dev/null &&
+   : > "$MARKER_PERSIST" 2>/dev/null; then
+    chmod 600 "$MARKER_PERSIST" 2>/dev/null || true
+    printf '%s\n' "First-boot setup complete." > "$TTY"
+else
+    : > "$MARKER_RAM" 2>/dev/null || true
+    printf '%s\n' "First-boot setup complete (persistent storage not mounted; setup repeats next boot)." > "$TTY"
+fi
+rm -f /tmp/.aira-firstboot-cmd.log 2>/dev/null || true
+exit 0
