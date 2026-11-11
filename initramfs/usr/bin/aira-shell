@@ -47,6 +47,15 @@ if [ "$(id -u)" = "1000" ] &&
     start_desktop_session || true
 fi
 
+if [ "$#" -gt 0 ]; then
+    # Non-interactive invocation (e.g. `su aira -c '<cmd>'` runs the account
+    # shell with -c, or an explicit shell command is passed). Run the supplied
+    # command through the real shell instead of dropping into an interactive
+    # session. The effective UID is preserved from the invoking setuid helper
+    # (e.g. busybox su), so privilege separation is unchanged.
+    exec /bin/sh "$@"
+fi
+
 # Interactive shell as a child of this process, so the session cleanup above
 # runs when the user logs out. (busybox sh reads ~/.profile via ENV? No: this
 # wrapper is the shell named in /etc/passwd, so everything is already set up.)
