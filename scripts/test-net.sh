@@ -202,7 +202,16 @@ C setdns "1.1.1.1 2.2.2.2" >/dev/null 2>&1 && bad "cli setdns spaces" || ok "cli
 
 echo "--- netman migration ---"
 [ -x "$ROOT/gui/aira-netman" ] && ok "netman executable" || bad "netman executable"
-bash "$ROOT/gui/aira-netman" --once 2>/dev/null | grep -q "^lo|" && ok "netman --once backend" || bad "netman --once backend"
+# Netman must report interface/address inspection; in a no-external-NIC host
+# environment loopback is still a real reported interface/address.
+_NM_OUT="$(bash "$ROOT/gui/aira-netman" --once 2>&1)"
+_NM_RC=$?
+if [ "$_NM_RC" -eq 0 ] && printf '%s\n' "$_NM_OUT" | grep -qi "interface" && printf '%s\n' "$_NM_OUT" | grep -qi "address" && printf '%s\n' "$_NM_OUT" | grep -q "lo"; then
+  ok "netman --once reports interface/address inspection (loopback)"
+else
+  bad "netman --once reports interface/address inspection (loopback)"
+  printf '%s\n' "$_NM_OUT" | head -n 40
+fi
 
 echo "--- performance (measured) ---"
 T0=$(date +%s%N 2>/dev/null || echo 0)

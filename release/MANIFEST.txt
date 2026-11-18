@@ -1,19 +1,19 @@
 AiraOS-Octave release manifest
-generated: 2026-11-11T10:24:31Z
-git-commit: a4e5911620973cb5682956f98719aa58f477b510
+generated: 2026-11-17T09:25:56Z
+git-commit: bf5b1ff110f5895ec732fe9b124df2dc9edab287
   (note: initramfs.cpio/aira-rootfs.img hashes below are the LOCAL build
    outputs. Any prebuilt release/*.iso or *.tar.gz is NOT regenerated here and
    may predate this commit — rebuild with scripts/build-release.sh before
    shipping.)
-git-describe: v1.5.0-108-ga4e591162
+git-describe: v1.5.0-111-gbf5b1ff11
 kernel-version: 6.6.87.2-microsoft-standard-WSL2
 builder: Linux 6.6.87.2-microsoft-standard-WSL2 x86_64
 
 ARTIFACT                      BYTES  SHA256                                                            PATH
 kernel                     15512576  d39a298da9a88f5ec0df901092c9a17518abdb9ea4cacc06541f3e215f46132b  linux-7.2.2/arch/x86/boot/bzImage
 kernel-config                147194  ab8f75dcd5d3a10ee5eca8e4dfc0f72f283fdc86fd2f2e4221521c24ce28b281  configs/airaos-octave-x86_64.config
-initramfs                   2707456  6d57051eb4ad84364bf90867d6a63f63ffcc4dc2067696c3ab446f95d70250f6  initramfs.cpio
-rootfs-image              536870912  9bf7d3d5cc260c072fdfab72cd42fa867c8b0f0a186f7e51fd0ff01074abb962  aira-rootfs.img
+initramfs                   2713088  da163500bbe91513e70fefc483a4316373b21291cb7678a5622996aab0dc8371  initramfs.cpio
+rootfs-image              536870912  d896d1318c476dc97bb615b85a849c371a641dc381c3a354f8922b4c668d7423  aira-rootfs.img
 source-init                   19268  b56dd12dafba10038654137fd68588dfb8ccfb3b0ad35d8631fcfc0e06d96e09  initramfs/init
 canonical-ipc-lib              6439  3604eb856a09c446887f24f1e421df946bba306e25b6d01f79b12b957fced666  usr/lib/aira-ipc.sh
 
@@ -55,7 +55,7 @@ test-files                     6748  5410640a13aece9759e93cba529155a5c8808b6edf8
 test-settings                  7182  ba464a1c8941a6d05bc463dc106303b48f7edbccc6ca1960792236589f4f5e72  scripts/test-settings.sh
 test-terms                     4647  720a4bb5bd050dfb5640c2536e11656d3fef4b9323c3bde022a42b0448309e0c  scripts/test-terms.sh
 test-sysstat                   4149  8d74e5e1c09be3f3116c7ab9d873ac7609acc6d3e21d8aed481c4472e646263b  scripts/test-sysstat.sh
-test-net                      14566  c87774a396f9b20e80d2e3675243fe57fd265d7902a4168c8fa3450f3774e952  scripts/test-net.sh
+test-net                      15007  d42ffb4ba4094ac880a287ce89f6bec42f3b7bcc91350c0674851e6a82c7713d  scripts/test-net.sh
 test-pkg                      13464  5ea0b3ea0a03149427ff96a18802ce96e80b9166d75717d451e1bbd987125629  scripts/test-pkg.sh
 test-doctor                    4495  63237b9a5dd466889379ad8eb648826efa251901b16086f41d6ff1039f2ff061  scripts/test-doctor.sh
 

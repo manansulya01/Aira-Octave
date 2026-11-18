@@ -31,6 +31,33 @@ if [ -z "$_IF" ]; then
 else
     echo "NETTEST INFO: test interface $_IF"
 fi
+# Netman must report real interface/address inspection when a virtual NIC is
+# present. aira-netman lives on the persistent GUI/rootfs image; when it is
+# installed (e.g. boot with the rootfs drive mounted at /persist), verify it.
+_NETMAN=""
+if command -v aira-netman >/dev/null 2>&1; then
+    _NETMAN="aira-netman"
+elif [ -x /persist/usr/bin/aira-netman ]; then
+    _NETMAN="/persist/usr/bin/aira-netman"
+elif [ -x /usr/bin/aira-netman ]; then
+    _NETMAN="/usr/bin/aira-netman"
+fi
+if [ -n "$_IF" ] && [ -n "$_NETMAN" ]; then
+    "$_NETMAN" --once > /tmp/nettest-netman.out 2>&1
+    _NMRC=$?
+    if [ "$_NMRC" -eq 0 ] \
+        && grep -qi "interface" /tmp/nettest-netman.out \
+        && grep -qi "address" /tmp/nettest-netman.out \
+        && grep -q "$_IF" /tmp/nettest-netman.out; then
+        echo "NETTEST OK: netman reports real interface/address for $_IF"
+    else
+        echo "NETTEST FAIL: netman interface/address reporting (rc=$_NMRC)"
+        cat /tmp/nettest-netman.out 2>/dev/null || true
+        PASS=0
+    fi
+elif [ -n "$_IF" ]; then
+    echo "NETTEST INFO: aira-netman not installed in this image; skipping netman reporting check"
+fi
 aira-net caps 2>/dev/null | grep -q "wifi=unsupported" && echo "NETTEST OK: wifi honestly unsupported" || { echo "NETTEST FAIL: wifi honesty"; PASS=0; }
 aira-net list 2>/dev/null | grep -q "^$_IF|" && echo "NETTEST OK: list discovers $_IF" || { echo "NETTEST FAIL: list discovery"; PASS=0; }
 aira-ipc call network interfaces >/dev/null 2>&1 && echo "NETTEST OK: legacy interfaces compat" || { echo "NETTEST FAIL: legacy compat"; PASS=0; }

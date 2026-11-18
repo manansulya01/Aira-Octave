@@ -56,7 +56,17 @@ APID=$!
 # synchronous content probe (no xmessage, bounded time)
 timeout 60 sh "$(command -v aira-sysinfo)" --once >/tmp/gui-sysinfo.log 2>&1 || echo "GUI-TEST INFO: sysinfo --once rc=$? (content check below)"
 aira-sysmon --once > /tmp/gui-sysmon.log 2>&1 && grep -qi "cpu\|mem" /tmp/gui-sysmon.log && echo "GUI-TEST OK: sysmon data" || { echo "GUI-TEST FAIL: sysmon"; PASS=0; }
-aira-netman --once > /tmp/gui-netman.log 2>&1 && grep -qi "interface\|address" /tmp/gui-netman.log && echo "GUI-TEST OK: netman data" || { echo "GUI-TEST FAIL: netman"; PASS=0; }
+# No virtual NIC is attached in this boot: inspection must still work and
+# report available interfaces/addresses (loopback is always present).
+if aira-netman --once > /tmp/gui-netman.log 2>&1; then
+  if grep -qi "interface" /tmp/gui-netman.log && grep -qi "address" /tmp/gui-netman.log && grep -q "lo" /tmp/gui-netman.log; then
+    echo "GUI-TEST OK: netman reports interface/address inspection (no external NIC, loopback present)"
+  else
+    echo "GUI-TEST FAIL: netman inspection output incomplete"; cat /tmp/gui-netman.log; PASS=0
+  fi
+else
+  echo "GUI-TEST FAIL: netman --once failed"; cat /tmp/gui-netman.log; PASS=0
+fi
 DISPLAY=:99 mc --version >/tmp/gui-mc.log 2>&1 && echo "GUI-TEST OK: mc present" || { echo "GUI-TEST FAIL: mc"; PASS=0; }
 timeout 90 aira-textedit &
 TEPID=$!

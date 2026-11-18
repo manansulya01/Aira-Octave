@@ -14,6 +14,23 @@ if [ "${1:-}" = "--once" ]; then
     echo "=== AiraOS Network Manager ==="
     echo "hostname: $(hostname 2>/dev/null)"
     if command -v "$NET_CLI" >/dev/null 2>&1 && "$NET_CLI" list 2>/dev/null; then
+        echo "--- interfaces ---"
+        "$NET_CLI" list 2>/dev/null | while IFS='|' read -r _if _state _mac _addrs _carrier; do
+            [ -n "$_if" ] || continue
+            [ -n "$_addrs" ] || _addrs="none"
+            echo "  interface $_if state=$_state mac=$_mac address=${_addrs} carrier=${_carrier}"
+        done
+        echo "--- addresses ---"
+        if command -v ip >/dev/null 2>&1; then
+            ip -o -4 addr show 2>/dev/null | while IFS= read -r line; do
+                echo "  $line"
+            done || echo "  (no addresses)"
+        else
+            "$NET_CLI" list 2>/dev/null | while IFS='|' read -r _if _state _mac _addrs _carrier; do
+                [ -n "$_if" ] || continue
+                echo "  $_if address=${_addrs:-none}"
+            done
+        fi
         echo "--- routes ---"
         "$NET_CLI" routes 2>/dev/null | tr ';' '\n' | while IFS= read -r line; do
             echo "  $line"

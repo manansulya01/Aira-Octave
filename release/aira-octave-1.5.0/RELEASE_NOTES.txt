@@ -1,5 +1,5 @@
 AiraOS-Octave 1.5.0 (Linux 7.2.2, x86_64)
-Build: 20261111-132645 UTC
+Build: 20261117-091635 UTC
 Kernel: bzImage (see kernel-config.txt)
 Userspace: BusyBox-based initramfs plus AiraOS-Octave services and optional X11/JWM desktop
 Boot (direct): qemu-system-x86_64 -kernel boot/bzImage -initrd boot/initramfs.cpio -append "console=ttyS0 rdinit=/init loglevel=7" -m 512M -nographic -no-reboot
