@@ -53,12 +53,14 @@ LOG="$OUTDIR/iso-boot-$VER-$TS.log"
 [ -s "$ISO" ] || { echo "ERROR: ISO missing or empty: $ISO"; exit 2; }
 # The ISO carries boot files but cannot expose its embedded rootfs file as a
 # writable block device. Attach the companion image to test persistent boot.
+# Use snapshot=on so the published release rootfs image is never mutated by
+# journal replay or guest writes during verification.
 ROOTFS="$ROOT/release/aira-octave-$VER/aira-rootfs.img"
 [ -s "$ROOTFS" ] || { echo "ERROR: companion rootfs image missing or empty: $ROOTFS"; exit 2; }
-echo "Booting $ISO with companion rootfs $ROOTFS (grub, 60s)"
+echo "Booting $ISO with companion rootfs $ROOTFS (grub, 60s, snapshot)"
 set +e
 timeout --foreground 60 qemu-system-x86_64 -cdrom "$ISO" -boot d \
-  -drive "file=$ROOTFS,if=virtio,format=raw" \
+  -drive "file=$ROOTFS,if=virtio,format=raw,snapshot=on" \
   -m 1024M -nographic -serial stdio -monitor none -no-reboot </dev/null > "$LOG" 2>&1
 echo "QEMU done, analyzing $LOG"
 set -u

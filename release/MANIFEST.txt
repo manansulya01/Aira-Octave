@@ -1,11 +1,11 @@
 AiraOS-Octave release manifest
-generated: 2026-11-17T09:25:56Z
-git-commit: bf5b1ff110f5895ec732fe9b124df2dc9edab287
+generated: 2026-11-19T11:16:53Z
+git-commit: c53719dc11ea62f25fd74041467ca0e829c598cc
   (note: initramfs.cpio/aira-rootfs.img hashes below are the LOCAL build
    outputs. Any prebuilt release/*.iso or *.tar.gz is NOT regenerated here and
    may predate this commit — rebuild with scripts/build-release.sh before
    shipping.)
-git-describe: v1.5.0-111-gbf5b1ff11
+git-describe: v1.5.0-112-gc53719dc1
 kernel-version: 6.6.87.2-microsoft-standard-WSL2
 builder: Linux 6.6.87.2-microsoft-standard-WSL2 x86_64
 
@@ -13,7 +13,7 @@ ARTIFACT                      BYTES  SHA256                                     
 kernel                     15512576  d39a298da9a88f5ec0df901092c9a17518abdb9ea4cacc06541f3e215f46132b  linux-7.2.2/arch/x86/boot/bzImage
 kernel-config                147194  ab8f75dcd5d3a10ee5eca8e4dfc0f72f283fdc86fd2f2e4221521c24ce28b281  configs/airaos-octave-x86_64.config
 initramfs                   2713088  da163500bbe91513e70fefc483a4316373b21291cb7678a5622996aab0dc8371  initramfs.cpio
-rootfs-image              536870912  d896d1318c476dc97bb615b85a849c371a641dc381c3a354f8922b4c668d7423  aira-rootfs.img
+rootfs-image              536870912  63e5ef29af7e0dd6e0add70088388cc032506327c95229071a4e4a962a41a1a8  aira-rootfs.img
 source-init                   19268  b56dd12dafba10038654137fd68588dfb8ccfb3b0ad35d8631fcfc0e06d96e09  initramfs/init
 canonical-ipc-lib              6439  3604eb856a09c446887f24f1e421df946bba306e25b6d01f79b12b957fced666  usr/lib/aira-ipc.sh
 
