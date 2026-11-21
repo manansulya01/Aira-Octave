@@ -1,0 +1,156 @@
+#!/bin/sh
+# aira-assist — local-first AiraOS assistant foundation.
+# Provides system help/search/status guidance without requiring cloud services.
+# Optional local AI model integration is supported as an extension point but is
+# not required for core OS functionality.
+set -u
+
+MODEL_PATH="${AIRA_AI_MODEL_PATH:-}"
+MODEL_RUNTIME="${AIRA_AI_RUNTIME:-}"
+
+have_model_runtime() {
+  [ -n "$MODEL_PATH" ] && [ -e "$MODEL_PATH" ] && [ -n "$MODEL_RUNTIME" ] && command -v "$MODEL_RUNTIME" >/dev/null 2>&1
+}
+
+usage() {
+  cat <<'EOF'
+aira-assist — AiraOS local assistant foundation
+
+Usage:
+  aira-assist                 Show assistant status and capabilities
+  aira-assist status          Summarize system status
+  aira-assist search <query>  Search help topics and documentation
+  aira-assist ask <question>  Get local guidance (rule-based without AI model)
+  aira-assist help            Show this help
+
+Capabilities:
+  - Local system status summaries
+  - Help/documentation search (aira-help, docs)
+  - Guided troubleshooting suggestions
+  - Optional local AI model integration (extension point)
+
+AI integration:
+  AiraOS works fully without AI services. To enable optional local model
+  inference, configure AIRA_AI_MODEL_PATH and AIRA_AI_RUNTIME to trusted local
+  tools/models you control. No models are downloaded automatically.
+EOF
+}
+
+cmd_status() {
+  echo "=== aira-assist status ==="
+  if have_model_runtime; then
+    echo "assistant_mode: local-model-configured"
+    echo "model_path: $MODEL_PATH"
+    echo "runtime: $MODEL_RUNTIME"
+  else
+    echo "assistant_mode: local-guidance-only"
+    echo "model: not configured (core OS features remain fully available)"
+    echo "configure: set AIRA_AI_MODEL_PATH and AIRA_AI_RUNTIME for optional local inference"
+  fi
+  echo "hostname: $(cat /etc/hostname 2>/dev/null || hostname 2>/dev/null || echo unknown)"
+  echo "kernel: $(uname -srmo 2>/dev/null || uname -a 2>/dev/null)"
+  echo "uptime: $(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);printf "%dd %02dh %02dm",d,h,m}' /proc/uptime 2>/dev/null || echo unknown)"
+  echo "memory: $(free -h 2>/dev/null | awk '/^Mem:/{print $3" used / "$2" total"; exit}' || awk '/MemTotal/{t=$2}/MemAvailable/{a=$2} END{if(t&&a) printf "%dMB used / %dMB total", (t-a)/1024, t/1024}' /proc/meminfo 2>/dev/null)"
+  echo "storage: $(df -h /persist 2>/dev/null | awk 'NR==2{print $3" used / "$2" ("$5") on /persist"; exit}' || df -h / 2>/dev/null | awk 'NR==2{print $3" used / "$2" ("$5") on /"; exit}')"
+  if ip -o -4 addr show 2>/dev/null | grep -q .; then
+    echo "network: $(ip -o -4 addr show 2>/dev/null | awk '{print $2"="$4}' | head -n 3 | tr '\n' ' ')"
+  else
+    echo "network: no IPv4 addresses configured"
+  fi
+}
+
+cmd_search() {
+  q="${1:-}"
+  [ -n "$q" ] || { echo "usage: aira-assist search <query>" >&2; return 2; }
+  echo "=== Search: $q ==="
+  if command -v aira-help >/dev/null 2>&1; then
+    echo "-- help matches --"
+    aira-help "$q" 2>&1 | head -n 40 || true
+  fi
+  if command -v aira >/dev/null 2>&1; then
+    echo "-- command hints --"
+    aira help 2>&1 | grep -i "$q" | head -n 20 || true
+  fi
+  DOCROOT="/usr/share/doc/aira-octave"
+  if [ -d "$DOCROOT" ]; then
+    echo "-- docs --"
+    grep -RIn -- "$q" "$DOCROOT" 2>/dev/null | head -n 20 || echo "(no doc text matches)"
+  fi
+}
+
+cmd_ask() {
+  q="$*"
+  [ -n "$q" ] || { echo "usage: aira-assist ask <question>" >&2; return 2; }
+  echo "=== Aira Assist (local guidance) ==="
+  if have_model_runtime; then
+    echo "Local AI runtime configured. Running configured local model..."
+    "$MODEL_RUNTIME" "$MODEL_PATH" "$q"
+    return $?
+  fi
+  echo "Mode: local rule-based guidance (no AI model configured)."
+  lq=$(echo "$q" | tr 'A-Z' 'a-z')
+  case "$lq" in
+    *network*|*wifi*|*wi-fi*|*ethernet*|*dhcp*|*dns*|*ip*)
+      echo "Network: use Settings > Network or 'aira-netman'; try DHCP renew from Quick Settings/Settings."
+      echo "Commands: aira network, aira-netman --once, ip addr, ip route. Wi-Fi depends on supported hardware/drivers." ;;
+    *audio*|*sound*|*volume*|*speaker*|*microphone*)
+      echo "Audio: use Quick Settings/aira-audio when ALSA userspace and supported hardware are available."
+      echo "If tools are missing, audio may be reported UNAVAILABLE honestly; check 'aira-audio status' and docs." ;;
+    *update*|*upgrade*|*install*|*package*|*software*)
+      echo "Software/Updates: use Package Center (airapkg) for local packages; updater is fail-closed unless a trusted signed feed is configured."
+      echo "Commands: airapkg list/search/info/install, aira-update --check, aira-pkgcenter." ;;
+    *storage*|*disk*|*persist*|*file*)
+      echo "Storage: persistence requires booting with a rootfs drive mounted as /persist."
+      echo "Commands: aira storage, df -h, mount; Files app/aira-file-manager for browsing." ;;
+    *security*|*firewall*|*password*|*user*)
+      echo "Security: use local accounts/auth, firewall baseline, and signed update verification."
+      echo "Commands: aira user/users, aira firewall where available, aira doctor/diagnose. Secure Boot/FDE may be unavailable depending on release." ;;
+    *help*|*command*|*how*)
+      echo "Try: aira help, aira-help docs, aira info, aira doctor, aira diagnose." ;;
+    *)
+      echo "I can help with local system guidance. Try asking about network, audio, storage, updates, security, or users."
+      echo "For detailed topics run: aira-assist search \"<keyword>\" or aira help." ;;
+  esac
+  echo "Note: this response is local guidance, not AI model inference."
+}
+
+# GUI-friendly wrapper: if launched from desktop with no explicit subcommand,
+# open an interactive session in xterm when available.
+if [ -n "${DISPLAY:-}" ] && [ "${1:-}" = "" ] && [ "${AIRA_ASSIST_TEXT:-}" != "1" ] && command -v xterm >/dev/null 2>&1; then
+  _ABG="$(aira-theme get AIRA_BG 2>/dev/null)"; [ -n "$_ABG" ] || _ABG="#0b1026"
+  _AFG="$(aira-theme get AIRA_FG 2>/dev/null)"; [ -n "$_AFG" ] || _AFG="#e8ecff"
+  exec xterm -fa "Monospace" -fs 10 -bg "$_ABG" -fg "$_AFG" -sb -sl 500 \
+    -T "Aira Assist" -geometry 90x34+180+100 -name aira-assist \
+    -e "$0" --interactive
+fi
+
+case "${1:-help}" in
+  help|-h|--help) usage; cmd_status ;;
+  --interactive)
+    usage
+    echo
+    cmd_status
+    echo
+    echo "Type: search <query> | ask <question> | status | quit"
+    while true; do
+      printf "assist> "
+      read -r line || break
+      case "$line" in
+        "" ) ;;
+        quit|exit|q) break ;;
+        status) cmd_status ;;
+        search\ *) cmd_search "${line#search }" ;;
+        ask\ *) cmd_ask "${line#ask }" ;;
+        help) usage ;;
+        *) cmd_ask "$line" ;;
+      esac
+      echo
+    done
+    ;;
+  "") usage; cmd_status ;;
+  status) cmd_status ;;
+  search) shift; cmd_search "${1:-}" ;;
+  ask) shift; cmd_ask "$@" ;;
+  *) echo "unknown subcommand: $1" >&2; usage >&2; exit 2 ;;
+esac
+

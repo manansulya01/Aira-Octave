@@ -15,6 +15,7 @@ AIRA_APPS="Terminal|Accessories|terminal shell console xterm|aira-terminal
 Files|Accessories|files folders browse copy move delete mc|aira-file-manager
 Text Editor|Accessories|editor text vi edit|aira-textedit
 Help|Accessories|help manual docs|aira-help
+Aira Assist|System|assistant help search ai guidance local status|aira-assist
 Settings|Settings|settings config system appearance|aira-settings
 Quick Settings|Settings|quick settings volume theme network|aira-quicksettings
 System Monitor|System|monitor cpu memory process top|aira-sysmon

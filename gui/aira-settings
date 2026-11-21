@@ -1,7 +1,7 @@
 #!/bin/sh
-# AiraOS Settings - real graphical settings application with SYSTEM, DISPLAY,
-# NETWORK, STORAGE, USERS, SECURITY, APPLICATIONS, ABOUT sections.
-# Controls perform real actions or clearly expose read-only state.
+# AiraOS Settings - graphical/text settings application.
+# Presents real system state and available controls; unavailable capabilities
+# are shown explicitly (never faked).
 export DISPLAY="${DISPLAY:-:0}"
 
 # Shared IPC client (C0). Resilient: fall back to direct reads if lib/bus missing.
@@ -12,169 +12,20 @@ else
     aira_ipc_available() { return 1; }
 fi
 
-# Check for graphical mode (styling single-sourced via theme engine).
 if [ -n "${DISPLAY:-}" ] && command -v xterm >/dev/null 2>&1 && [ "${1:-}" != "--text" ]; then
     _SBG="$(aira-theme get AIRA_BG 2>/dev/null)"; [ -n "$_SBG" ] || _SBG="#0b1026"
     _SFG="$(aira-theme get AIRA_FG 2>/dev/null)"; [ -n "$_SFG" ] || _SFG="#e8ecff"
     exec xterm \
         -fa "Monospace" -fs 10 \
         -bg "$_SBG" -fg "$_SFG" \
-        -sb -sl 500 \
+        -sb -sl 800 \
         -T "AiraOS Settings" \
-        -geometry 90x38+150+100 \
+        -geometry 96x40+120+80 \
         -name aira-settings \
         -e "$0" --text
     exit 0
 fi
 
-# Text mode UI (runs inside xterm)
-clear
-show_header() {
-    echo "╔═════════════════════════════════════════════════════════════════════════════╗"
-    echo "║                          AiraOS Settings                                    ║"
-    echo "╚═════════════════════════════════════════════════════════════════════════════╝"
-    echo
-}
-
-show_system() {
-    echo "┌─ SYSTEM ──────────────────────────────────────────────────────────────────┐"
-    printf "│ OS:        %-58s │\n" "$(grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '\"' || echo "Unknown")"
-    printf "│ Kernel:    %-58s │\n" "$(uname -r 2>/dev/null)"
-    printf "│ Arch:      %-58s │\n" "$(uname -m 2>/dev/null)"
-    printf "│ CPU:       %-58s │\n" "$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ //' | cut -c1-58)"
-    printf "│ RAM:       %-58s │\n" "$(awk '/MemTotal/{printf "%d MB",$2/1024}' /proc/meminfo 2>/dev/null) total"
-    printf "│ Hostname:  %-58s │\n" "$(cat /etc/hostname 2>/dev/null)"
-    printf "│ Uptime:    %-58s │\n" "$(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);printf "%dd %02d:%02d",$1/86400,$1%86400/3600,$1%3600/60}' /proc/uptime 2>/dev/null)"
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_display() {
-    echo "┌─ DISPLAY ─────────────────────────────────────────────────────────────────┐"
-    if ps 2>/dev/null | grep -q '[X]org'; then
-        printf "│ Server:    %-58s │\n" "Xorg (visible hardware)"
-    elif [ -n "${DISPLAY:-}" ]; then
-        printf "│ Server:    %-58s │\n" "X on $DISPLAY"
-    else
-        printf "│ Server:    %-58s │\n" "Unknown"
-    fi
-    if command -v xrandr >/dev/null 2>&1; then
-        xrandr 2>/dev/null | grep -m1 'current' | sed 's/^/│ /; s/$/ │/' || printf "│ Screen:    %-58s │\n" "Unknown"
-    else
-        printf "│ Screen:    %-58s │\n" "xrandr not available"
-    fi
-    printf "│ DPI:       %-58s │\n" "$(xdpyinfo 2>/dev/null | grep -i resolution | head -1 | awk '{print $2}' || echo "Unknown")"
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_network() {
-    echo "┌─ NETWORK ─────────────────────────────────────────────────────────────────┐"
-    ip -o -4 addr show 2>/dev/null | while IFS= read -r line; do
-        iface=$(echo "$line" | awk '{print $2}')
-        addr=$(echo "$line" | awk '{print $4}')
-        printf "│ %-12s %-46s │\n" "$iface:" "$addr"
-    done
-    if ! ip -o -4 addr show 2>/dev/null | grep -q .; then
-        printf "│ %-58s │\n" "(no IPv4 addresses configured)"
-    fi
-    echo "├────────────────────────────────────────────────────────────────────────────┤"
-    printf "│ Routes:    %-58s │\n" "$(ip route 2>/dev/null | head -1 | cut -c1-58)"
-    echo "├────────────────────────────────────────────────────────────────────────────┤"
-    printf "│ DNS:       %-58s │\n" "$(cat /etc/resolv.conf 2>/dev/null | grep nameserver | head -1 | awk '{print $2}' || echo "Not configured")"
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_storage() {
-    echo "┌─ STORAGE ─────────────────────────────────────────────────────────────────┐"
-    df -h /persist / 2>/dev/null | while IFS= read -r line; do
-        printf "│ %-58s │\n" "$line"
-    done
-    if mount 2>/dev/null | grep -q " /persist "; then
-        printf "│ Persistence: %-47s │\n" "AVAILABLE (/persist mounted)"
-    else
-        printf "│ Persistence: %-47s │\n" "NOT AVAILABLE (boot with -drive aira-rootfs.img)"
-    fi
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_users() {
-    echo "┌─ USERS ───────────────────────────────────────────────────────────────────┐"
-    cat /etc/passwd 2>/dev/null | while IFS=: read -r user pass uid gid gecos home shell; do
-        printf "│ %-15s uid=%-5s gid=%-5s %-25s │\n" "$user" "$uid" "$gid" "$home"
-    done
-    echo "├────────────────────────────────────────────────────────────────────────────┤"
-    printf "│ Current user: %-46s │\n" "$(whoami 2>/dev/null) ($(id -u 2>/dev/null))"
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_security() {
-    echo "┌─ SECURITY ────────────────────────────────────────────────────────────────┐"
-    # Check various security features
-    if [ -f /etc/passwd ] && grep -q "^aira:" /etc/passwd 2>/dev/null; then
-        printf "│ User account 'aira': %-41s │\n" "EXISTS"
-    else
-        printf "│ User account 'aira': %-41s │\n" "NOT FOUND"
-    fi
-    if aira_ipc_available; then
-        printf "│ IPC bus:     %-48s │\n" "RUNNING (authenticated)"
-    else
-        printf "│ IPC bus:     %-48s │\n" "NOT RUNNING"
-    fi
-    if [ "$(id -u 2>/dev/null)" = "0" ]; then
-        printf "│ Running as:  %-48s │\n" "ROOT (privileged)"
-    else
-        printf "│ Running as:  %-48s │\n" "USER (unprivileged)"
-    fi
-    # Check kernel security features
-    if grep -q "CONFIG_SECCOMP=y" /proc/config.gz 2>/dev/null || grep -q "CONFIG_SECCOMP=y" /boot/config-* 2>/dev/null; then
-        printf "│ Seccomp:     %-48s │\n" "ENABLED (kernel)"
-    else
-        printf "│ Seccomp:     %-48s │\n" "UNKNOWN"
-    fi
-    if [ -d /sys/fs/cgroup ]; then
-        printf "│ Cgroups:     %-48s │\n" "AVAILABLE"
-    else
-        printf "│ Cgroups:     %-48s │\n" "NOT MOUNTED"
-    fi
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_applications() {
-    echo "┌─ APPLICATIONS ────────────────────────────────────────────────────────────┐"
-    echo "│ Installed packages:                                                       │"
-    airapkg list 2>/dev/null | while IFS= read -r pkg; do
-        printf "│   %-56s │\n" "$pkg"
-    done
-    if ! airapkg list 2>/dev/null | grep -q .; then
-        printf "│   %-56s │\n" "(none)"
-    fi
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-show_about() {
-    echo "┌─ ABOUT ───────────────────────────────────────────────────────────────────┐"
-    VER="$(grep '^VERSION=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '\"')"
-    [ -n "$VER" ] || VER="1.5.0"
-    printf "│ AiraOS-Octave %-48s │\n" "$VER"
-    printf "│ %-66s │\n" "$(grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '\"')"
-    printf "│ Kernel: Linux %-53s │\n" "$(uname -r 2>/dev/null)"
-    printf "│ Architecture: %-51s │\n" "$(uname -m 2>/dev/null)"
-    echo "├────────────────────────────────────────────────────────────────────────────┤"
-    printf "│ AiraOS-Octave is a small bootable x86_64 operating system:                │\n"
-    printf "│ Linux kernel plus the Aira userspace with supervised services,            │\n"
-    printf "│ a local IPC service bus, persistent storage, a package manager,           │\n"
-    printf "│ and this graphical desktop environment.                                   │\n"
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
-    echo
-}
-
-# C2: central settings store (bus-first CLI, local fallback identical).
 CFG_CLI="aira-cfg"
 command -v "$CFG_CLI" >/dev/null 2>&1 || {
     for _c in /usr/bin/aira-cfg /persist/usr/bin/aira-cfg; do
@@ -182,97 +33,226 @@ command -v "$CFG_CLI" >/dev/null 2>&1 || {
     done
 }
 
-show_managed() {
-    echo "┌─ MANAGED SETTINGS (central store) ────────────────────────────────────────────┐"
-    if command -v "$CFG_CLI" >/dev/null 2>&1; then
-        "$CFG_CLI" list 2>/dev/null | while IFS= read -r line; do
-            printf "│ %-58s │\n" "$(printf "%s" "$line" | cut -c1-58)"
-        done
-        "$CFG_CLI" caps 2>/dev/null | grep "UNAVAILABLE" | while IFS= read -r line; do
-            printf "│ %-58s │\n" "$(printf "%s" "$line" | cut -d'|' -f1,5 | tr '|' ' ' | cut -c1-58)"
-        done
-    else
-        printf "│ %-58s │\n" "(aira-cfg missing — store unavailable)"
-    fi
-    echo "└────────────────────────────────────────────────────────────────────────────┘"
+hr() { echo "-------------------------------------------------------------------------------"; }
+row() { printf "  %-18s %s\n" "$1" "$2"; }
+
+show_header() {
+    echo "================================ AiraOS Settings ================================"
+    echo "  Real system settings and status. Unavailable items are reported explicitly."
     echo
 }
 
-# Main menu loop
+show_about() {
+    VER="$(grep '^VERSION=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"\''"')"
+    [ -n "$VER" ] || VER="1.5.0"
+    PRETTY="$(grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"\''"')"
+    echo "[About / System]"
+    row "OS:" "$PRETTY"
+    row "Version:" "$VER"
+    row "Kernel:" "Linux $(uname -r 2>/dev/null)"
+    row "Architecture:" "$(uname -m 2>/dev/null)"
+    row "Hostname:" "$(cat /etc/hostname 2>/dev/null)"
+    row "Uptime:" "$(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);printf "%dd %02dh %02dm",d,h,m}' /proc/uptime 2>/dev/null)"
+    echo
+}
+
+show_appearance_display() {
+    echo "[Appearance & Display]"
+    if command -v aira-theme >/dev/null 2>&1; then
+        row "Theme:" "$(aira-theme current 2>/dev/null || echo unknown)"
+        row "Night mode:" "$(aira-theme get AIRA_NIGHT 2>/dev/null || echo unknown)"
+        row "Opacity:" "$(aira-theme get AIRA_OPACITY 2>/dev/null || echo unknown)%"
+    else
+        row "Theme:" "aira-theme not installed"
+    fi
+    if command -v aira-wallpaper >/dev/null 2>&1; then
+        row "Wallpaper:" "$(aira-wallpaper --current 2>/dev/null || echo see aira-wallpaper)"
+    fi
+    if [ -n "${DISPLAY:-}" ]; then row "Display:" "X on ${DISPLAY}"; else row "Display:" "no X display"; fi
+    if command -v xrandr >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+        row "Resolution:" "$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}' || echo unknown)"
+    else
+        row "Resolution:" "xrandr unavailable or no display"
+    fi
+    BL_FOUND=0
+    for bl in /sys/class/backlight/*; do [ -e "$bl/brightness" ] || continue; BL_FOUND=1; row "Brightness:" "$(cat "$bl/brightness" 2>/dev/null)/$(cat "$bl/max_brightness" 2>/dev/null) ($(basename "$bl"))"; done
+    [ "$BL_FOUND" = "1" ] || row "Brightness:" "UNAVAILABLE (no backlight control on this hardware)"
+    echo
+}
+
+show_network() {
+    echo "[Network]"
+    if ip -o -4 addr show 2>/dev/null | grep -q .; then
+        ip -o -4 addr show 2>/dev/null | while IFS= read -r line; do
+            iface=$(echo "$line" | awk '{print $2}')
+            addr=$(echo "$line" | awk '{print $4}')
+            row "$iface:" "$addr"
+        done
+    else
+        row "IPv4:" "(none configured)"
+    fi
+    row "Route:" "$(ip route 2>/dev/null | head -1 | cut -c1-60 || echo none)"
+    row "DNS:" "$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf 2>/dev/null || echo not configured)"
+    WF_FOUND=0
+    for w in /sys/class/net/wlan* /sys/class/net/wlp*; do [ -e "$w" ] || continue; WF_FOUND=1; row "Wi-Fi:" "$(basename "$w") $(cat "$w/operstate" 2>/dev/null)"; done
+    [ "$WF_FOUND" = "1" ] || row "Wi-Fi:" "UNAVAILABLE (no wireless interface detected; wired/virtual NIC only)"
+    echo
+}
+
+show_sound_bluetooth() {
+    echo "[Sound & Bluetooth]"
+    if command -v aira-audio >/dev/null 2>&1; then
+        row "Audio:" "$(aira-audio status 2>/dev/null | head -1 || echo present)"
+        row "Volume:" "$(aira-audio volume 2>/dev/null | head -1 || echo UNAVAILABLE - no mixer/device)"
+    else
+        row "Audio:" "aira-audio not installed"
+        row "Volume:" "UNAVAILABLE"
+    fi
+    if command -v bluetoothctl >/dev/null 2>&1 || command -v hciconfig >/dev/null 2>&1; then
+        row "Bluetooth:" "tools present (check adapter status)"
+    else
+        row "Bluetooth:" "UNAVAILABLE (no Bluetooth stack/hardware configured)"
+    fi
+    echo
+}
+
+show_input() {
+    echo "[Keyboard & Mouse]"
+    row "Keyboard:" "evdev/input devices (default layout us unless configured)"
+    row "Mouse/Touchpad:" "evdev/libinput input stack (hardware-dependent)"
+    if [ -n "${DISPLAY:-}" ] && command -v setxkbmap >/dev/null 2>&1; then
+        row "XKB layout:" "$(setxkbmap -query 2>/dev/null | awk '/^layout:/{print $2}' || echo unknown)"
+    fi
+    echo
+}
+
+show_users_privacy() {
+    echo "[Users & Accounts / Privacy]"
+    row "Current user:" "$(whoami 2>/dev/null) (uid $(id -u 2>/dev/null))"
+    awk -F: '{printf "  %-18s uid=%-5s home=%s\n","Account:",$3,$6}' /etc/passwd 2>/dev/null | head -6
+    row "Password auth:" "local shadow/console login (see aira users/login docs)"
+    row "Privacy:" "local-first system; no cloud telemetry enabled by default"
+    echo
+}
+
+show_security() {
+    echo "[Security]"
+    if aira_ipc_available; then row "IPC bus:" "RUNNING (local bus)"; else row "IPC bus:" "not reachable from this context"; fi
+    if [ "$(id -u 2>/dev/null)" = "0" ]; then row "Session:" "root/privileged"; else row "Session:" "unprivileged user"; fi
+    [ -d /sys/fs/cgroup ] && row "Cgroups:" "available" || row "Cgroups:" "not mounted"
+    if command -v aira-firewall >/dev/null 2>&1 || [ -x /sbin/iptables ] || [ -x /usr/sbin/iptables ]; then
+        row "Firewall:" "baseline tools present (see aira firewall/doctor)"
+    else
+        row "Firewall:" "status unavailable in this context"
+    fi
+    row "Secure Boot:" "not implemented/claimed in this release"
+    row "Disk encryption:" "full-disk encryption not implemented/claimed"
+    echo
+}
+
+show_storage_power() {
+    echo "[Storage & Power]"
+    if mount 2>/dev/null | grep -q " /persist "; then row "Persistence:" "AVAILABLE (/persist mounted)"; else row "Persistence:" "NOT AVAILABLE"; fi
+    df -h /persist / 2>/dev/null | awk 'NR>0{printf "  %-18s %s\n","Mount:",$0}'
+    BAT_FOUND=0
+    for b in /sys/class/power_supply/BAT*; do [ -e "$b/capacity" ] || continue; BAT_FOUND=1; row "Battery:" "$(basename "$b") $(cat "$b/capacity" 2>/dev/null)% $(cat "$b/status" 2>/dev/null)"; done
+    [ "$BAT_FOUND" = "1" ] || row "Battery:" "UNAVAILABLE (no battery detected; expected in VMs)"
+    for ac in /sys/class/power_supply/AC* /sys/class/power_supply/ADP*; do [ -e "$ac/online" ] || continue; row "AC power:" "online=$(cat "$ac/online" 2>/dev/null) ($(basename "$ac"))"; done
+    row "Suspend/Resume:" "hardware-dependent; not fully verified on all devices"
+    echo
+}
+
+show_apps_updates() {
+    echo "[Applications & Updates]"
+    row "Package manager:" "$(command -v airapkg >/dev/null 2>&1 && echo airapkg available || echo not found)"
+    if command -v airapkg >/dev/null 2>&1; then
+        row "Installed pkgs:" "$(airapkg list 2>/dev/null | wc -l | tr -d ' ') (see Package Center)"
+    fi
+    if command -v aira-update >/dev/null 2>&1; then
+        row "Updater:" "$(aira-update --check 2>&1 | head -1 | cut -c1-55 || echo present)"
+        row "Remote updates:" "fail-closed unless trusted signed feed configured"
+    else
+        row "Updater:" "not installed"
+    fi
+    echo
+}
+
+show_managed() {
+    echo "[MANAGED SETTINGS (central store)]"
+    if command -v "$CFG_CLI" >/dev/null 2>&1; then
+        "$CFG_CLI" list 2>/dev/null | while IFS= read -r line; do
+            printf "  %s\n" "$line"
+        done
+        "$CFG_CLI" caps 2>/dev/null | grep "UNAVAILABLE" | while IFS= read -r line; do
+            printf "  %s\n" "$(printf "%s" "$line" | cut -d'|' -f1,5 | tr '|' ' ')"
+        done
+    else
+        echo "  (aira-cfg missing - store unavailable)"
+    fi
+    echo
+}
+
 while true; do
     clear
     show_header
-    show_system
-    show_managed
-    show_display
-    show_network
-    show_storage
-    show_users
-    show_security
-    show_applications
     show_about
-    echo "Actions:"
-    echo "  1) Set hostname (managed) 2) Renew DHCP (eth0)       3) Open System Monitor"
-    echo "  4) Open Network Manager  5) Open Package Center     6) Run Diagnostics"
-    echo "  7) Set theme (managed)   8) Night mode (managed)    9) Opacity (managed)"
-    echo "  q) Quit"
-    echo
+    show_managed
+    show_appearance_display
+    show_network
+    show_sound_bluetooth
+    show_input
+    show_users_privacy
+    show_security
+    show_storage_power
+    show_apps_updates
+    hr
+    echo "Actions: 1) Hostname  2) Renew DHCP  3) Monitor  4) Network  5) Packages  6) Diagnose"
+    echo "         7) Theme     8) Night mode  9) Opacity  0) Updates/check  h) Help  q) Quit"
     printf "Choice: "
     read -r choice
     case "$choice" in
         1)
-            printf "New hostname: "
-            read -r newhost
+            printf "New hostname: "; read -r newhost
             if [ -n "$newhost" ]; then
                 if command -v "$CFG_CLI" >/dev/null 2>&1 && "$CFG_CLI" set system.hostname "$newhost" 2>&1; then
-                    echo "Hostname set to: $newhost (managed store)"
+                    echo "Hostname set (managed): $newhost"
                 else
-                    echo "$newhost" > /etc/hostname
-                    hostname "$newhost" 2>/dev/null
-                    echo "Hostname set to: $newhost (direct fallback)"
+                    echo "$newhost" > /etc/hostname 2>/dev/null; hostname "$newhost" 2>/dev/null
+                    echo "Hostname set (direct): $newhost"
                 fi
             fi
-            printf "Press Enter..."; read -r _
-            ;;
-        7)
-            printf "Theme name: "
-            read -r th
-            if [ -n "$th" ]; then
-                "$CFG_CLI" set appearance.theme "$th" 2>&1 || echo "(rejected — see error above)"
-            fi
-            printf "Press Enter..."; read -r _
-            ;;
-        8)
-            printf "Night on/off: "
-            read -r nv
-            if [ -n "$nv" ]; then
-                "$CFG_CLI" set appearance.night "$nv" 2>&1 || echo "(rejected — see error above)"
-            fi
-            printf "Press Enter..."; read -r _
-            ;;
-        9)
-            printf "Opacity 30-100: "
-            read -r ov
-            if [ -n "$ov" ]; then
-                "$CFG_CLI" set display.opacity "$ov" 2>&1 || echo "(rejected — see error above)"
-            fi
-            printf "Press Enter..."; read -r _
-            ;;
+            printf "Press Enter..."; read -r _ ;;
         2)
-            for _s in /usr/share/udhcpc/default.script /etc/udhcpc/default.script; do
-                if [ -x "$_s" ]; then _SCRIPT="$_s"; break; fi
-            done
-            if [ -n "${_SCRIPT:-}" ]; then
-                udhcpc -i eth0 -n -q -t 3 -s "$_SCRIPT" 2>&1 | head -n 10
-            else
-                udhcpc -i eth0 -n -q -t 3 2>&1 | head -n 10
-            fi
-            printf "Press Enter..."; read -r _
-            ;;
-        3) aira-sysmon ;;
-        4) aira-netman ;;
-        5) aira-pkgcenter ;;
-        6) aira diagnose; printf "Press Enter..."; read _ ;;
+            for _s in /usr/share/udhcpc/default.script /etc/udhcpc/default.script; do [ -x "$_s" ] && _SCRIPT="$_s" && break; done
+            if [ -n "${_SCRIPT:-}" ]; then udhcpc -i eth0 -n -q -t 3 -s "$_SCRIPT" 2>&1 | head -n 10; else udhcpc -i eth0 -n -q -t 3 2>&1 | head -n 10; fi
+            printf "Press Enter..."; read -r _ ;;
+        3) aira-sysmon 2>/dev/null || echo "aira-sysmon not available"; printf "Press Enter..."; read -r _ ;;
+        4) aira-netman 2>/dev/null || echo "aira-netman not available"; printf "Press Enter..."; read -r _ ;;
+        5) aira-pkgcenter 2>/dev/null || echo "aira-pkgcenter not available"; printf "Press Enter..."; read -r _ ;;
+        6) aira diagnose 2>&1 | head -n 80; printf "Press Enter..."; read -r _ ;;
+        7)
+            printf "Theme name: "; read -r th
+            [ -n "$th" ] && { "$CFG_CLI" set appearance.theme "$th" 2>&1 || echo "(rejected)"; }
+            printf "Press Enter..."; read -r _ ;;
+        8)
+            printf "Night on/off: "; read -r nv
+            [ -n "$nv" ] && { "$CFG_CLI" set appearance.night "$nv" 2>&1 || echo "(rejected)"; }
+            printf "Press Enter..."; read -r _ ;;
+        9)
+            printf "Opacity 30-100: "; read -r ov
+            [ -n "$ov" ] && { "$CFG_CLI" set display.opacity "$ov" 2>&1 || echo "(rejected)"; }
+            printf "Press Enter..."; read -r _ ;;
+        0)
+            if command -v aira-update >/dev/null 2>&1; then aira-update --check 2>&1 | head -n 20; else echo "Updater not installed."; fi
+            echo "Remote updates remain fail-closed until a trusted signed feed is configured."
+            printf "Press Enter..."; read -r _ ;;
+        h|H)
+            echo "AiraOS Settings: view system status and adjust managed settings."
+            echo "Unavailable capabilities (e.g. Wi-Fi/Bluetooth/brightness/mixer hardware) are shown explicitly."
+            echo "Use aira help, aira doctor, aira diagnose for more details."
+            printf "Press Enter..."; read -r _ ;;
         q|Q) break ;;
+        "") ;;
+        *) echo "Unknown choice"; printf "Press Enter..."; read -r _ ;;
     esac
 done

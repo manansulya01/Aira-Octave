@@ -724,3 +724,31 @@
 - **Real guest ALSA playback not verified (environment-blocked):** ALSA userspace tools/deps (`alsa-utils`, `amixer`, `aplay`, `arecord`, `speaker-test`, `alsactl`, `libatopology2t64`, etc.) cannot be fetched from configured repos (HTTP 403) and are not available locally as packages/binaries in this environment. Audio remains explicitly reported unavailable in in-guest combined tests; mocked audio suite passes. Stage tools from a trustworthy source when available and re-verify genuine `AUDIO TEST PASS` in QEMU with duplex HDA hardware path.
 - **Broader mission blockers unchanged:** Secure Boot/full-disk encryption not implemented/tested; physical-hardware validation not performed; per-application firewall egress/allow policy incomplete; service-supervisor least-privilege hardening incomplete; real-hardware installer validation pending (disposable-VM installer tests covered by existing suites).
 - **Ubuntu-class desktop/app ecosystem:** many requested capabilities (full hardware driver breadth, browser/app packaging ecosystem, suspend/resume/printing across real hardware, comprehensive native app suite, FDE/Secure Boot, AI foundation) require substantial additional implementation and/or physical hardware/external dependencies beyond this verified pass.
+
+## 2026-11-21 — Desktop settings completeness pass and local AI assistant foundation (verified)
+
+### WHAT CHANGED
+- `gui/aira-settings` (and synced to `rootfs/usr/bin/aira-settings`): expanded into a clearer, more complete settings view covering About/System, Managed Settings, Appearance & Display, Network, Sound & Bluetooth, Keyboard & Mouse, Users & Accounts/Privacy, Security, Storage & Power, and Applications & Updates. All unavailable capabilities (brightness/backlight, Wi-Fi/Bluetooth hardware/stack, mixer/audio hardware, Secure Boot/FDE not implemented) are reported explicitly; no fake controls added. Existing managed-store actions preserved (hostname/theme/night/opacity/DHCP/diagnostics/update check).
+- Added `aira-assist` (`initramfs/usr/bin/aira-assist`, `gui/aira-assist`, `rootfs/usr/bin/aira-assist`): honest local-first assistant foundation. Provides system status summaries, help/docs search, and rule-based local guidance; clearly reports when no local AI model/runtime is configured. Optional local model integration is an extension point via `AIRA_AI_MODEL_PATH`/`AIRA_AI_RUNTIME`; no models downloaded automatically; core OS remains fully functional without AI.
+- `gui/aira-launcher` + rootfs copy: added "Aira Assist" discoverable entry (System category).
+- `scripts/build-gui.sh`: include `aira-assist` in GUI staging copy list.
+- Rebuilt `initramfs.cpio` and `aira-rootfs.img` (local build outputs) with the above changes.
+
+### WHY
+- Improves everyday settings usability and transparency while preserving existing tested contracts and honest capability reporting.
+- Establishes a safe, modular AI-native foundation without making core OS behavior depend on AI services or claiming unverified inference.
+
+### EXACT TEST COMMANDS, EXIT STATUS, LOG PATHS (real runs)
+- `bash scripts/test-settings.sh` — **PASS (55/0, exit 0)**; `/tmp/test-settings-ai.log`.
+- `bash scripts/test-features.sh` — **PASS (52/0, exit 0)**; `/tmp/test-features-ai.log`.
+- `bash scripts/test-shell.sh` — **PASS (107/0, exit 0)**; `/tmp/test-shell-ai.log`.
+- `bash scripts/test-gui.sh` — **PASS (exit 0)**; GUI markers OK; audio explicitly unavailable/no playback claimed (`AUDIO TEST UNAVAILABLE`, missing `amixer`); `/tmp/test-gui-ai.log`; `logs/final-completion/gui/gui-20261121-111216.log`.
+- `bash scripts/build-initramfs.sh` — **PASS (exit 0)**; `/tmp/build-initramfs-ai.log`.
+- `bash scripts/build-rootfs.sh 512` — **PASS (exit 0)**; `/tmp/build-rootfs-ai.log`.
+- `sh -n initramfs/usr/bin/aira-assist gui/aira-settings gui/aira-launcher` — syntax OK.
+
+### REMAINING PROBLEMS / NEXT PRIORITIES (honest)
+- Full `scripts/test-all.sh` not re-run after these targeted-verified changes in this session; a fresh single aggregate green run is still required before claiming full regression coverage for this revision.
+- Real guest ALSA playback remains environment-blocked (APT 403/no local ALSA userspace tools); audio reported unavailable honestly, no playback claimed.
+- Remote publication not performed: unable to verify remote had no unexpected changes in this environment (git remote/network operations timed out/hung); local branch remains ahead. Do not force push.
+- Broader mission blockers remain: Secure Boot/FDE, physical hardware validation, complete per-app firewall egress policy, service-supervisor least-privilege hardening, real-hardware installer validation, full Ubuntu-class app/hardware/AI ecosystem scope.

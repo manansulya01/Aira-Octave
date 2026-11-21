@@ -132,7 +132,7 @@ fi
 cp -f "$ROOT/gui/aira-jwmrc" "$STAGE/etc/jwm/aira-jwmrc"
 cp -f "$ROOT/gui/aira-jwmrc.classic" "$STAGE/etc/jwm/aira-jwmrc.classic"
 [ -f "$STAGE/etc/aira/theme.conf" ] || cp -f "$ROOT/gui/aira-theme.conf.default" "$STAGE/etc/aira/theme.conf"
-for b in aira-session aira-terminal aira-file-manager aira-settings aira-sysinfo aira-about aira-clock aira-gui-test aira-textedit aira-sysmon aira-pkgcenter aira-netman aira-net-indicator aira-storage-indicator aira-vol-indicator aira-power-indicator aira-welcome aira-help aira-notify aira-notifyd aira-session-mgr aira-dm aira-theme aira-wallpaper aira-launcher aira-quicksettings; do
+for b in aira-session aira-terminal aira-file-manager aira-settings aira-sysinfo aira-about aira-clock aira-gui-test aira-textedit aira-sysmon aira-pkgcenter aira-netman aira-net-indicator aira-storage-indicator aira-vol-indicator aira-power-indicator aira-welcome aira-help aira-assist aira-notify aira-notifyd aira-session-mgr aira-dm aira-theme aira-wallpaper aira-launcher aira-quicksettings; do
   cp -f "$ROOT/gui/$b" "$STAGE/usr/bin/$b"
   chmod +x "$STAGE/usr/bin/$b"
 done
