@@ -177,6 +177,7 @@ def main():
         # --- negative 1: unknown user ------------------------------------
         pty.send("nosuchuserzz\n")
         pty.expect(r"Password:", 60, transcript)
+        time.sleep(0.3)
         pty.send("whatever123\n")
         pty.expect(PROMPT, 90, transcript)
         note(True, "unknown username rejected (returned to prompt)")
@@ -184,6 +185,7 @@ def main():
         # --- negative 2: wrong password; also prove it is not echoed ------
         pty.send("aira\n")
         pty.expect(r"Password:", 60, transcript)
+        time.sleep(0.3)
         wrong_start = transcript.tell()
         pty.send("WrongPass11\n")
         pty.expect(PROMPT, 90, transcript)
@@ -200,6 +202,7 @@ def main():
         # --- negative 3: locked account ----------------------------------
         pty.send("lockeduser\n")
         pty.expect(r"Password:", 60, transcript)
+        time.sleep(0.3)
         pty.send("whatever123\n")
         pty.expect(PROMPT, 90, transcript)
         note(True, "locked account rejected (returned to prompt)")
@@ -207,6 +210,7 @@ def main():
         # --- positive 1: aira with correct password ----------------------
         pty.send("aira\n")
         pty.expect(r"Password:", 60, transcript)
+        time.sleep(0.3)
         pty.send("TestPass99\n")
         pty.send("echo AIRA_LOGIN_OK\n")
         pty.expect(r"AIRA_LOGIN_OK", 90, transcript)
@@ -223,6 +227,7 @@ def main():
         # --- positive 2: root with correct password ----------------------
         pty.send("root\n")
         pty.expect(r"Password:", 60, transcript)
+        time.sleep(0.3)
         pty.send("RootPass99\n")
         pty.send("echo ROOT_LOGIN_OK\n")
         pty.expect(r"ROOT_LOGIN_OK", 90, transcript)
