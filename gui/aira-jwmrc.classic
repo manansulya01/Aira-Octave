@@ -74,6 +74,7 @@
       <Program label="System Monitor" icon="">aira-sysmon</Program>
       <Program label="System Information" icon="">aira-sysinfo</Program>
       <Program label="Settings" icon="">aira-settings</Program>
+      <Program label="Aira Assist" icon="">aira-assist</Program>
       <Program label="Run Diagnostics" icon="">xterm -fa Monospace -fs 10 -bg "#0b1026" -fg "#e8ecff" -T "AiraOS Diagnostics" -geometry 84x28 -e sh -c 'aira diagnose; echo; echo "Press Enter to close..."; read x'</Program>
     </Menu>
     <Menu label="Network">

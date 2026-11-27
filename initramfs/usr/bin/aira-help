@@ -55,6 +55,7 @@ Monitor (Alt+F6)      - Real-time CPU/memory/process/storage/network
 Network (Alt+F7)      - Network interfaces, DHCP, routes, DNS
 Packages (Alt+F8)     - Package center (search/info/install/remove/update/verify/rollback)
 About (Alt+F9)        - System information and version
+Aira Assist           - Local-first assistant (status/search/ask; optional local model via env vars)
 
 KEYBOARD SHORTCUTS
 ------------------

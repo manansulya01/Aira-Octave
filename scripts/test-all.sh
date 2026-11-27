@@ -55,6 +55,7 @@ for spec in \
     "update:scripts/test-update.sh" \
     "safe-mode:scripts/test-safe-mode.sh" \
     "settings:scripts/test-settings.sh" \
+    "assist:scripts/test-assist.sh" \
     "terms:scripts/test-terms.sh" \
     "sysstat:scripts/test-sysstat.sh" \
     "network:scripts/test-net.sh" \
