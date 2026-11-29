@@ -1,8 +1,9 @@
 # AiraOS-Octave Release Notes (Draft RC)
 
 **Status:** Draft - not a verified release candidate  
-**Target commit:** TBD (must be exact RC commit)  
-**Previous preserved release:** 1.5.0 (`release/aira-octave-1.5.0*`, checksums previously verified)
+**Target commit:** TBD (must be exact RC commit; final aggregate green required)  
+**Proposed RC version:** `1.5.1-rc1` (does not overwrite 1.5.0)  
+**Previous preserved release:** 1.5.0 (`release/aira-octave-1.5.0*`, checksums re-verified OK 2026-11-27 from `release/`)
 
 ## Intended changes since 1.5.0 (to be confirmed by final RC diff)
 - Auth/login-first flow and desktop-login reliability improvements (local commits a4e591162..bc5ebd5b5 lineage).

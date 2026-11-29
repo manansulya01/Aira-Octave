@@ -13,7 +13,7 @@
 | JWM desktop session | Tested (QEMU) | `scripts/test-gui.sh` PASS, GUI markers OK | Visual polish/workflow completeness partial |
 | Terminal, file manager, text editor | Implemented/Tested (smoke) | GUI smoke/integration suite; app binaries present | End-to-end usability needs board-demo validation |
 | Settings app | Tested | `scripts/test-settings.sh` 55/0 PASS; gui/aira-settings present | Some controls hardware-dependent/unavailable |
-| Aira Assist (local-first) | Tested (host regression) | `scripts/test-assist.sh` 16/0 PASS; not yet in aggregate at draft time | Rule-based guidance only; no verified LLM inference |
+| Aira Assist (local-first) | Tested (aggregate+host) | `scripts/test-assist.sh` 16/0 PASS; integrated into `scripts/test-all.sh` (33/33 PASS run 20261125-092953) | Rule-based guidance only; no verified LLM inference |
 | Networking (QEMU user-net) | Tested | network/legacy-network suites PASS (115/0 net) | Real Wi-Fi/Bluetooth/physical NIC not verified |
 | Package management (airapkg) | Tested | packages suite 63/0 PASS | Signed remote feed/real repo ecosystem limited |
 | Signed update verification | Tested | update/update-safety suites PASS | Transactional remote update feed unavailable; do not claim OS updates work end-to-end |
