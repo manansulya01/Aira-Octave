@@ -2,11 +2,11 @@
 
 **Project:** AiraOS-Octave  
 **Branch:** `main`  
-**Source checkpoint:** `bc5ebd5b5` (+ pending verified RC commits)  
-**Date:** 2026-11-25
+**Board review candidate:** `1.5.1-rc1`, built from `55d5d17c2399a7eb23825c684b334b6a87594687`  
+**Date:** 2026-11-30
 
 ## Executive summary
-AiraOS-Octave is an independently developed x86_64 Linux-based OS with a custom initramfs/userspace, authenticated login, JWM desktop, local system tools, package/update safety mechanisms, recovery paths, and an ISO boot flow. The latest verified aggregate on the current checkpoint passed **33/33 suites (exit 0)**, including ISO boot verification. Aira Assist provides a local-first rule-based foundation with an optional user-configured local model extension point; no verified LLM inference runtime is bundled.
+AiraOS-Octave is an independently developed x86_64 Linux-based OS with a custom initramfs/userspace, authenticated login, JWM desktop, local system tools, package/update safety mechanisms, recovery paths, and an ISO boot flow. The candidate `1.5.1-rc1` was built from `55d5d17c2`, and the full aggregate passed **33/33 suites (exit 0)** on that exact commit, including booting the new RC ISO. RC desktop smoke, safe-mode recovery, and persistence-across-reboot were separately verified in QEMU. Aira Assist provides a local-first rule-based foundation with an optional user-configured local model extension point; no verified LLM inference runtime is bundled.
 
 ## What is demonstrable now (QEMU-verified)
 - Boot/login/desktop session flow.
@@ -23,5 +23,5 @@ AiraOS-Octave is an independently developed x86_64 Linux-based OS with a custom 
 - Ubuntu-equivalent completeness, production readiness, or primary-OS suitability.
 - Bundled/verified local LLM inference.
 
-## Release candidate gate
-A board RC is acceptable only after: source reconciliation, full aggregate green on exact RC commit, fresh RC build, manifest/SHA-256 verification, ISO boot, desktop journey, persistence, safe-mode recovery, and documentation matching evidence. Release 1.5.0 remains preserved.
+## Release candidate status
+`1.5.1-rc1` satisfies: full aggregate green on exact RC commit `55d5d17c2` (33/33), fresh RC build, SHA-256 manifest verified 5/5, ISO boot/login gate PASS, RC GUI smoke PASS, RC persistence PASS, RC safe-mode PASS, and 1.5.0 preserved with checksums verified 5/5. **Remote publication is blocked:** the configured SSH remote rejects the available credentials (`Permission denied (publickey)`), so the 12 local commits are preserved but not pushed.

@@ -1,8 +1,9 @@
 # AiraOS-Octave Capability Matrix
 
-**Source checkpoint:** `bc5ebd5b5` (main)  
-**Assessment date:** 2026-11-25  
-**Evidence basis:** repository inspection, prior verified aggregate logs, targeted test runs. Full aggregate rerun on current checkpoint in progress during initial drafting; final matrix must be updated against final release-candidate evidence.
+**RC commit:** `55d5d17c2399a7eb23825c684b334b6a87594687` (main)  
+**Candidate:** `1.5.1-rc1`  
+**Assessment date:** 2026-11-30  
+**Evidence basis:** full aggregate PASS 33/33 on the RC commit, RC ISO boot/login, RC GUI smoke, RC persistence, RC safe-mode, SHA-256 manifest verification 5/5.
 
 | Capability | Status | Evidence | Notes |
 |---|---|---|---|
@@ -20,7 +21,8 @@
 | Firewall baseline | Tested | firewall suite PASS | Complete per-app egress policy not implemented |
 | Persistent storage | Tested (QEMU) | storage suite PASS | Physical disk/install behavior not fully validated |
 | Safe mode/recovery | Tested | safe-mode/recovery-related suites PASS | Physical recovery scenarios not validated |
-| ISO boot | Tested (QEMU) | iso suite PASS in aggregate; snapshot companion rootfs | Fresh RC ISO must be rebuilt and verified |
+| ISO boot (RC) | Tested (QEMU) | `1.5.1-rc1` ISO boot/login PASS with snapshot companion rootfs (`iso-boot-1.5.1-rc1-20261130-092704.log`) | Slower physical/optical boot not tested |
+| Board RC artifact set | Built + verified | RC built from `55d5d17c2`; SHA-256 5/5 verified; 1.5.0 preserved 5/5 | Not published (SSH credentials blocked) |
 | Real audio playback | Blocked/Unverified | gui/audio reports `AUDIO TEST UNAVAILABLE` when ALSA tools missing; no playback claimed | APT 403/no local ALSA userspace packages in environment |
 | Wi-Fi/Bluetooth | Not verified/partial | capability reporting exists; no physical hardware validation | Do not claim working |
 | Secure Boot | Not implemented | docs/security posture | No claim |
